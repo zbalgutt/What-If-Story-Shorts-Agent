@@ -4,3 +4,4 @@ __pycache__/
 .venv/
 *.mp4
 .env
+evals/results.json

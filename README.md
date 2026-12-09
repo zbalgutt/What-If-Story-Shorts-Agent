@@ -26,7 +26,7 @@ about 35 to 45 seconds long.
                      ▼
      script agent ──► Pydantic schema + guardrails ──► self-repair retry on failure
                      ▼
-     video agent: Pillow slides + Cloud TTS (gTTS / silent fallback) + highlighted captions + ffmpeg
+     video agent: Pillow slides + Cloud TTS (gTTS / silent fallback) + highlighted captions + ffmpeg (imageio-ffmpeg)
                      ▼
                  MP4 (720x1280)
 ```
@@ -67,7 +67,7 @@ Each task takes under 2 minutes end to end.
 |---|---|
 | **Parallel fan-out** (Multi-Agent) | `agents.py`: `fan_out()` runs three lens-specific generators at once in a thread pool; a failed generator is dropped, not fatal |
 | **Generator/Critic** (Multi-Agent) | `agents.py`: `critique()` scores canon fidelity, plausibility, originality and hook; `generate_and_critique()` sends low-canon scenarios back to their generator with the critic's notes and re-scores them |
-| **Human-in-the-loop approval** (Tools and Harnesses) | `hitl.py` (HMAC-signed approval tokens bound to the exact content), `app.py` `/api/script` and `/api/render` gates, approve buttons in `static/index.html` |
+| **Human-in-the-loop approval** (Tools and Harnesses) | `hitl.py` (HMAC-signed approval tokens bound to the exact content), `app.py` `/api/script` and `/api/render` gates, approve buttons in `index.html` |
 | **Structured output** (Tools and Harnesses) | `schemas.py` (`Scenario`, `CriticReport`, `Script`/`Scene` with length and timing validators), JSON mode + validate + self-repair retries in `agents.py` |
 | **Guardrails** (Tools and Harnesses) | `guardrails.py`: input checks (injection, verbatim/lyrics requests, unsafe topics, length), output checks (no quoted passages over 6 words, no copied 10-word spans, narration pacing), plus a "fan-made, not affiliated" watermark on every frame in `video.py` |
 | **Offline eval suite with deterministic checks** (Evaluation) | `evals/cases.jsonl` (18 silver cases: 6 full-pipeline stories, 8 input-guardrail, 4 output-guardrail), `evals/run_evals.py` (also reports pass@1, pass@k and pass^k with `--k`) |
@@ -76,32 +76,45 @@ Also: per-request token counting shared across threads (`llm.Usage`), shown in t
 
 ## Run it locally
 
-```bash
-pip install -r requirements.txt          # also needs ffmpeg on PATH
-FAKE_LLM=1 TTS_PROVIDER=none python app.py    # no cloud credentials needed; open http://localhost:8080
-# real model: gcloud auth application-default login, then
-GOOGLE_CLOUD_PROJECT=your-project python app.py
-```
+Same setup as the class `gemini-web-tool-calling` example:
+
+1. A GCP project with billing and the Agent Platform (Vertex AI) API enabled. For voiced videos, also enable the Cloud Text-to-Speech API (without it the app falls back to gTTS, then to silent narration).
+2. `gcloud auth application-default login`. The app uses your gcloud default project; no env vars needed.
+3. `uv run app.py`, then open http://localhost:8000
+
+No cloud account? `FAKE_LLM=1 TTS_PROVIDER=none uv run app.py` runs the whole flow with a deterministic fake model.
+
+ffmpeg comes from the `imageio-ffmpeg` package and the fonts are bundled in `fonts/`, so nothing needs to be installed on the system.
 
 Tests and evals:
 
 ```bash
-python -m pytest -q tests                # 11 tests, fake model, includes a full render
-python evals/run_evals.py --fake         # deterministic offline evals
-python evals/run_evals.py --k 3          # against real Gemini: pass@1, pass@3, pass^3
+uv run python -m pytest -q tests               # 11 tests, fake model, includes a full render
+uv run python evals/run_evals.py --fake        # deterministic offline evals
+uv run python evals/run_evals.py --k 3         # against real Gemini: pass@1, pass@3, pass^3
 ```
 
-## Configuration (environment variables)
+## Deploy (Cloud Run, continuous deployment from GitHub)
+
+Cloud Run > Deploy container > Service > **Continuously deploy from a repository** > connect this GitHub repo (branch `^main$`) > Build type **Go, Node.js, Python, Java, .NET Core, Ruby or PHP via Google Cloud's buildpacks**, entrypoint:
+
+```
+uvicorn app:app --host 0.0.0.0 --port $PORT
+```
+
+Memory 2 GiB, request timeout 300 s. A `Procfile` with the same command is included in case the entrypoint field is left blank.
+
+## Configuration (all optional)
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `MODEL` | `vertex_ai/gemini-3.5-flash-lite` | Any LiteLLM model string |
-| `VERTEX_LOCATION` | `global` | Vertex AI region |
-| `APP_SECRET` | random per process | Signs approval tokens. Set it on Cloud Run so tokens work across instances and restarts |
+| `VERTEX_LOCATION` | `global` | Vertex AI location |
+| `APP_SECRET` | built-in default | Signs approval tokens. Set your own to make tokens unforgeable |
 | `TTS_PROVIDER` | `cloud` | `cloud` (Google Cloud TTS, then gTTS, then silence), `gtts`, or `none` |
 | `TTS_VOICE` | `en-US-Neural2-J` | Cloud TTS voice |
 | `FAKE_LLM` | unset | `1` uses the deterministic fake model |
 
 ## Files
 
-`app.py` API and HITL gates · `agents.py` generators, critic, script agent · `schemas.py` output contracts · `guardrails.py` · `hitl.py` approval tokens · `video.py` renderer · `tts.py` narration with fallbacks · `llm.py` model wrapper · `fakes.py` fake model · `static/index.html` UI · `evals/` · `tests/` · `Dockerfile`
+`app.py` API and HITL gates (entrypoint) · `agents.py` generators, critic, script agent · `schemas.py` output contracts · `guardrails.py` · `hitl.py` approval tokens · `video.py` renderer · `tts.py` narration with fallbacks · `llm.py` model wrapper · `fakes.py` fake model · `media.py` bundled ffmpeg and fonts · `index.html` UI · `evals/` · `tests/` · `pyproject.toml` + `uv.lock` · `Procfile`

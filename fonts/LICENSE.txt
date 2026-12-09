@@ -1,0 +1,3 @@
+DejaVu fonts (DejaVuSans.ttf, DejaVuSans-Bold.ttf) are free fonts derived from Bitstream Vera.
+Bitstream Vera is a trademark of Bitstream, Inc. DejaVu changes are in the public domain.
+License: https://dejavu-fonts.github.io/License.html

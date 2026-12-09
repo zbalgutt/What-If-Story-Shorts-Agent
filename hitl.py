@@ -12,10 +12,11 @@ import hashlib
 import hmac
 import json
 import os
-import secrets
 import time
 
-SECRET = os.environ.get("APP_SECRET") or secrets.token_hex(32)
+# Fixed default so tokens work across Cloud Run instances and restarts with no env vars.
+# Set APP_SECRET in production to make tokens unforgeable.
+SECRET = os.environ.get("APP_SECRET") or "whatif-shorts-default-approval-secret"
 TTL_S = 60 * 60 * 6
 
 

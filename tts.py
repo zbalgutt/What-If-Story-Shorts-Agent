@@ -13,6 +13,8 @@ import os
 import subprocess
 import wave
 
+import media
+
 log = logging.getLogger("tts")
 SAMPLE_RATE = 24000
 PROVIDER = os.environ.get("TTS_PROVIDER", "cloud")  # cloud | gtts | none
@@ -22,7 +24,7 @@ SILENT_WPS = 2.6
 
 
 def _to_wav(src: str, dst: str) -> None:
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", src, "-ar", str(SAMPLE_RATE), "-ac", "1", dst], check=True)
+    subprocess.run([media.ffmpeg(), "-y", "-loglevel", "error", "-i", src, "-ar", str(SAMPLE_RATE), "-ac", "1", dst], check=True)
 
 
 def wav_duration(path: str) -> float:

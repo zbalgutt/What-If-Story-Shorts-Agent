@@ -26,12 +26,12 @@ from schemas import Script
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("app")
 app = FastAPI(title="What-If Story Shorts")
-STATIC = Path(__file__).parent / "static"
+ROOT = Path(__file__).parent
 
 
 @app.get("/")
 def index():
-    return FileResponse(STATIC / "index.html")
+    return FileResponse(ROOT / "index.html")
 
 
 @app.get("/healthz")
@@ -122,4 +122,4 @@ def render(req: RenderRequest):
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", 8080)))
+    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", 8000)))

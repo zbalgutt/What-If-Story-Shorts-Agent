@@ -1,6 +1,0 @@
-.git
-__pycache__
-*.pyc
-.pytest_cache
-evals/results.json
-*.mp4

@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+import media
 import tts
 
 log = logging.getLogger("video")
@@ -27,7 +28,7 @@ AUDIO_LEAD = 0.2
 SCENE_TAIL = 0.35
 WATERMARK = "Fan-made what-if · not affiliated with the original creators"
 
-FONT_DIRS = ["/usr/share/fonts/truetype/dejavu", "/usr/share/fonts/dejavu"]
+FONT_DIRS = [str(media.FONT_DIR), "/usr/share/fonts/truetype/dejavu"]
 PALETTES = {
     "tense": ((120, 16, 24), (18, 8, 12)),
     "hopeful": ((255, 170, 80), (60, 40, 120)),
@@ -234,9 +235,9 @@ def render(script: dict, story: str, out_path: str | None = None) -> dict:
         f.write(f"file '{all_frames[-1][0]}'\n")  # concat demuxer needs the last frame repeated
 
     out_path = out_path or os.path.join(workdir, "short.mp4")
-    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst, "-i", wav_path,
+    cmd = [media.ffmpeg(), "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst, "-i", wav_path,
            "-vf", f"fps={FPS},format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "27",
-           "-c:a", "aac", "-b:a", "96k", "-shortest", "-movflags", "+faststart", out_path]
+           "-threads", "2", "-c:a", "aac", "-b:a", "96k", "-shortest", "-movflags", "+faststart", out_path]
     subprocess.run(cmd, check=True, timeout=240)
     return {
         "path": out_path,
