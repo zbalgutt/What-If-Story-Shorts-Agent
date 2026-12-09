@@ -198,8 +198,7 @@ def generate_and_critique(story: str, premise: str = "") -> dict:
 
 # ---------------------------------------------------------------- script agent
 
-def write_script(story: str, scenario: dict) -> dict:
-    usage = llm.Usage()
+def _script_system() -> str:
     system = (
         "ROLE: SCRIPT\n"
         "You turn an approved what-if scenario into a narrated vertical short (TikTok/Reels/Shorts style).\n"
@@ -214,12 +213,40 @@ def write_script(story: str, scenario: dict) -> dict:
         "Never use character, actor, place or franchise names; describe them instead (e.g. 'a young archer "
         "in a dark forest at dusk'). No text in the image.\n"
         "- image_query: 2-4 plain keywords for a stock photo search (e.g. 'forest dusk silhouette').\n"
+        "- youtube_title (max 90 chars), youtube_description (2-3 sentences, say it is a fan-made what-if), "
+        "hashtags (5-8, each starting with #).\n"
         "Reply with JSON only: {\"title\": str, \"scenes\": [{\"on_screen_text\": str, \"narration\": str, "
         "\"duration_s\": number, \"mood\": one of tense|hopeful|dark|epic|bittersweet|mysterious, "
-        "\"image_prompt\": str, \"image_query\": str}]}"
+        "\"image_prompt\": str, \"image_query\": str}], \"youtube_title\": str, \"youtube_description\": str, "
+        "\"hashtags\": [str]}"
     )
-    s = {k: scenario.get(k) for k in ("title", "what_if", "divergence_point", "summary", "consequences", "tone")}
-    messages = [{"role": "system", "content": system}, {"role": "user", "content": f"Story: {story}\nApproved scenario:\n{json.dumps(s, indent=1)}"}]
+    return system
+
+
+def _scenario_brief(scenario: dict) -> dict:
+    return {k: scenario.get(k) for k in ("title", "what_if", "divergence_point", "summary", "consequences", "tone")}
+
+
+def write_script(story: str, scenario: dict) -> dict:
+    messages = [{"role": "system", "content": _script_system()},
+                {"role": "user", "content": f"Story: {story}\nApproved scenario:\n{json.dumps(_scenario_brief(scenario), indent=1)}"}]
+    return _script_loop(messages)
+
+
+def revise_script(story: str, scenario: dict, script: dict, suggestion: str) -> dict:
+    """Generator takes the human's free-text note and the current (maybe hand-edited) script."""
+    system = _script_system().replace("ROLE: SCRIPT", "ROLE: SCRIPT_REVISE") + (
+        "\nYou are revising an existing script. Apply the creator's note, keep everything else that already works, "
+        "and keep all the rules above.")
+    current = {k: script.get(k) for k in ("title", "scenes", "youtube_title", "youtube_description", "hashtags")}
+    messages = [{"role": "system", "content": system},
+                {"role": "user", "content": f"Story: {story}\nApproved scenario:\n{json.dumps(_scenario_brief(scenario), indent=1)}\n"
+                                            f"Current script:\n{json.dumps(current, indent=1)}\nCreator's note: {suggestion}"}]
+    return _script_loop(messages)
+
+
+def _script_loop(messages: list[dict]) -> dict:
+    usage = llm.Usage()
     attempts = []
     for _ in range(3):
         raw = llm.complete(messages, usage, **JSON)

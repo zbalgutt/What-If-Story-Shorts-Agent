@@ -5,165 +5,432 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>What-If Story Shorts</title>
 <style>
-  :root { --bg:#0f1015; --card:#191b23; --line:#2a2d38; --text:#eceef4; --muted:#9aa0b0; --accent:#ffd60a; --good:#4ade80; --bad:#f87171; }
+  :root {
+    --bg:#0b0b10; --panel:#14141c; --panel2:#1b1b26; --line:#2a2a38; --text:#f1f1f6; --muted:#9c9cb0;
+    --accent:#ffd60a; --accent2:#ff5d8f; --good:#3ddc97; --warn:#ffb020; --bad:#ff6b6b; --r:16px;
+  }
   * { box-sizing:border-box; }
-  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); }
-  main { max-width:1000px; margin:0 auto; padding:32px 20px 80px; }
-  h1 { margin:0 0 4px; font-size:30px; } h1 span { color:var(--accent); }
-  .sub { color:var(--muted); margin:0 0 24px; }
-  .step { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px; margin-bottom:18px; }
-  .step h2 { margin:0 0 12px; font-size:17px; } .step h2 b { color:var(--accent); margin-right:6px; }
-  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
-  input { width:100%; padding:11px 12px; border-radius:9px; border:1px solid var(--line); background:#0c0d12; color:var(--text); font-size:15px; }
-  button { background:var(--accent); color:#111; border:0; border-radius:9px; padding:11px 18px; font-weight:700; font-size:14px; cursor:pointer; }
-  button.ghost { background:transparent; color:var(--text); border:1px solid var(--line); font-weight:500; padding:6px 10px; font-size:13px; }
-  button:disabled { opacity:.5; cursor:wait; }
-  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:12px; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:14px; }
-  .sc { border:1px solid var(--line); border-radius:12px; padding:14px; background:#13141b; display:flex; flex-direction:column; gap:8px; }
-  .sc.rec { border-color:var(--accent); }
-  .sc h3 { margin:0; font-size:16px; } .q { font-style:italic; color:#d7dbe6; }
-  .badges span { font-size:11px; padding:2px 7px; border-radius:20px; border:1px solid var(--line); margin-right:4px; color:var(--muted); }
-  .badges .r { background:var(--accent); color:#111; border-color:var(--accent); font-weight:700; }
-  .meter { display:grid; grid-template-columns:110px 1fr 24px; gap:6px; align-items:center; font-size:12px; color:var(--muted); }
-  .bar { height:6px; background:#262833; border-radius:4px; overflow:hidden; } .bar i { display:block; height:100%; background:var(--good); }
-  .issues { font-size:12px; color:var(--bad); margin:0; padding-left:16px; }
-  .verdict { font-size:13px; color:var(--muted); }
-  table { width:100%; border-collapse:collapse; font-size:14px; } td,th { text-align:left; padding:8px; border-bottom:1px solid var(--line); vertical-align:top; }
-  th { color:var(--muted); font-weight:500; font-size:12px; }
-  .err { color:var(--bad); margin-top:10px; white-space:pre-wrap; } .muted { color:var(--muted); font-size:13px; }
-  video { width:100%; max-width:330px; border-radius:14px; background:#000; }
-  .vidwrap { display:flex; gap:20px; flex-wrap:wrap; align-items:flex-start; }
-  pre { background:#0c0d12; padding:10px; border-radius:8px; font-size:12px; overflow:auto; max-height:220px; }
-  .hidden { display:none; }
+  body { margin:0; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--text);
+         background: radial-gradient(1200px 600px at 80% -10%, #2a1640 0%, transparent 60%), radial-gradient(900px 500px at -10% 10%, #10263a 0%, transparent 55%), var(--bg); min-height:100vh; }
+  a { color:inherit; }
+  header { position:sticky; top:0; z-index:20; backdrop-filter: blur(12px); background:rgba(11,11,16,.75); border-bottom:1px solid var(--line); }
+  .bar { max-width:1280px; margin:0 auto; padding:12px 20px; display:flex; align-items:center; gap:20px; }
+  .logo { font-weight:800; font-size:18px; letter-spacing:-.3px; white-space:nowrap; }
+  .logo b { background:var(--accent); color:#111; padding:2px 8px; border-radius:8px; margin-right:6px; }
+  .stepper { display:flex; gap:6px; flex:1; justify-content:center; flex-wrap:wrap; }
+  .stepper div { font-size:13px; color:var(--muted); padding:6px 12px; border-radius:999px; border:1px solid var(--line); }
+  .stepper div.on { color:#111; background:var(--accent); border-color:var(--accent); font-weight:700; }
+  .stepper div.done { color:var(--text); border-color:#555; }
+  .tracebtn { font-size:13px; }
+  .wrap { max-width:1280px; margin:0 auto; padding:24px 20px 80px; display:grid; grid-template-columns: 1fr 320px; gap:24px; }
+  @media (max-width: 1000px) { .wrap { grid-template-columns: 1fr; } aside { order:2; } }
+  section.step { background:var(--panel); border:1px solid var(--line); border-radius:var(--r); padding:22px; margin-bottom:20px; }
+  section.step.locked { opacity:.45; pointer-events:none; }
+  .shead { display:flex; align-items:center; gap:12px; margin-bottom:14px; }
+  .num { width:30px; height:30px; border-radius:50%; background:var(--panel2); border:1px solid var(--line); display:grid; place-items:center; font-weight:800; color:var(--accent); flex:none; }
+  .shead h2 { margin:0; font-size:18px; } .shead p { margin:2px 0 0; color:var(--muted); font-size:13px; }
+  h1.hero { font-size:34px; line-height:1.1; margin:0 0 8px; letter-spacing:-.8px; }
+  h1.hero span { background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .lead { color:var(--muted); margin:0 0 18px; max-width:640px; }
+  label.f { display:block; font-size:12px; color:var(--muted); margin:12px 0 5px; text-transform:uppercase; letter-spacing:.6px; }
+  input[type=text], input[type=number], textarea, select { width:100%; padding:11px 12px; border-radius:10px; border:1px solid var(--line); background:#0d0d14; color:var(--text); font:inherit; font-size:14px; }
+  textarea { resize:vertical; min-height:60px; line-height:1.4; }
+  input:focus, textarea:focus, select:focus { outline:2px solid rgba(255,214,10,.4); border-color:var(--accent); }
+  .grid2 { display:grid; grid-template-columns: 1fr 1fr; gap:12px; } @media (max-width:640px){ .grid2 { grid-template-columns:1fr; } }
+  button { font:inherit; cursor:pointer; border-radius:10px; border:1px solid var(--line); background:var(--panel2); color:var(--text); padding:9px 14px; font-size:14px; }
+  button:hover { border-color:#555; }
+  button.primary { background:var(--accent); color:#111; border-color:var(--accent); font-weight:800; padding:12px 20px; }
+  button.primary:hover { filter:brightness(1.05); }
+  button.pink { background:var(--accent2); border-color:var(--accent2); color:#111; font-weight:700; }
+  button.sm { padding:5px 9px; font-size:12px; border-radius:8px; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .chip { font-size:13px; padding:7px 12px; border-radius:999px; background:#0d0d14; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:14px; }
+  .spin { display:inline-block; width:14px; height:14px; border:2px solid rgba(0,0,0,.25); border-top-color:#111; border-radius:50%; animation:sp .7s linear infinite; vertical-align:-2px; margin-right:6px; }
+  .spin.light { border-color:rgba(255,255,255,.2); border-top-color:#fff; }
+  @keyframes sp { to { transform:rotate(360deg); } }
+  .status { font-size:13px; color:var(--muted); }
+  .err { color:var(--bad); font-size:13px; margin-top:10px; white-space:pre-wrap; }
+  .err ul { margin:4px 0 0; padding-left:18px; }
+  /* scenario cards */
+  .cards { display:grid; grid-template-columns: repeat(auto-fit, minmax(260px,1fr)); gap:14px; }
+  .card { background:var(--panel2); border:1px solid var(--line); border-radius:14px; padding:16px; display:flex; flex-direction:column; gap:10px; position:relative; }
+  .card.rec { border-color:var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .card.chosen { outline:2px solid var(--good); }
+  .badges { display:flex; gap:6px; flex-wrap:wrap; }
+  .badge { font-size:11px; padding:3px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); text-transform:uppercase; letter-spacing:.5px; }
+  .badge.y { background:var(--accent); color:#111; border-color:var(--accent); font-weight:800; }
+  .badge.p { border-color:var(--accent2); color:var(--accent2); }
+  .badge.g { border-color:var(--good); color:var(--good); }
+  .badge.w { border-color:var(--warn); color:var(--warn); }
+  .card h3 { margin:0; font-size:16px; }
+  .whatif { font-size:17px; font-weight:700; line-height:1.3; }
+  .sum { color:var(--muted); font-size:13px; line-height:1.45; }
+  .meters { display:grid; gap:6px; }
+  .m { display:grid; grid-template-columns: 88px 1fr 22px; gap:8px; align-items:center; font-size:12px; color:var(--muted); }
+  .m .t { height:6px; background:#2a2a38; border-radius:4px; overflow:hidden; } .m .t i { display:block; height:100%; background:linear-gradient(90deg,var(--good),#a3f7c9); }
+  .m b { color:var(--text); text-align:right; }
+  .overall { display:flex; align-items:baseline; gap:8px; } .overall b { font-size:26px; color:var(--accent); }
+  .note { font-size:12px; color:var(--muted); background:#0d0d14; border-radius:8px; padding:8px 10px; }
+  .note.bad { color:#ffb3b3; }
+  /* script editor */
+  .sbar { display:flex; gap:14px; align-items:center; flex-wrap:wrap; background:#0d0d14; border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:12px; }
+  .dur { font-weight:800; font-size:20px; } .dur.ok { color:var(--good); } .dur.bad { color:var(--warn); }
+  .scene { display:grid; grid-template-columns: 44px 1fr; gap:12px; background:var(--panel2); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:10px; }
+  .scene .idx { display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .scene .idx .n { font-weight:800; font-size:18px; color:var(--accent); }
+  .scene .tools { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+  .shint { font-size:11px; color:var(--muted); margin-top:3px; } .shint.bad { color:var(--warn); }
+  .three { display:grid; grid-template-columns: 1fr 110px 150px; gap:10px; } @media (max-width:640px){ .three { grid-template-columns:1fr 1fr; } }
+  .save { font-size:13px; } .save.ok { color:var(--good); } .save.dirty { color:var(--warn); }
+  .revise { background:#0d0d14; border:1px dashed #3a3a4c; border-radius:12px; padding:14px; margin-top:14px; }
+  /* render */
+  .switch { display:flex; align-items:center; gap:10px; background:#0d0d14; border:1px solid var(--line); border-radius:12px; padding:12px 14px; cursor:pointer; user-select:none; }
+  .switch input { display:none; }
+  .switch .k { width:44px; height:24px; border-radius:999px; background:#3a3a4c; position:relative; flex:none; transition:.2s; }
+  .switch .k::after { content:""; position:absolute; width:18px; height:18px; border-radius:50%; background:#fff; top:3px; left:3px; transition:.2s; }
+  .switch input:checked + .k { background:var(--good); } .switch input:checked + .k::after { left:23px; }
+  .switch small { color:var(--muted); display:block; }
+  .result { display:grid; grid-template-columns: 300px 1fr; gap:24px; margin-top:18px; } @media (max-width:760px){ .result { grid-template-columns:1fr; } }
+  .phone { width:300px; max-width:100%; aspect-ratio:9/16; border-radius:30px; border:8px solid #000; box-shadow:0 0 0 2px #333, 0 30px 60px rgba(0,0,0,.5); overflow:hidden; background:#000; margin:0 auto; }
+  .phone video { width:100%; height:100%; object-fit:cover; display:block; }
+  .thumbs { display:flex; gap:8px; overflow-x:auto; padding-bottom:6px; }
+  .th { flex:none; width:90px; text-align:center; font-size:11px; color:var(--muted); }
+  .th img { width:90px; aspect-ratio:9/16; object-fit:cover; border-radius:8px; border:1px solid var(--line); display:block; margin-bottom:4px; }
+  .banner { border-radius:10px; padding:10px 12px; font-size:13px; margin:10px 0; }
+  .banner.warn { background:rgba(255,176,32,.1); border:1px solid rgba(255,176,32,.4); color:#ffd59a; }
+  .banner.ok { background:rgba(61,220,151,.08); border:1px solid rgba(61,220,151,.35); color:#b8f5d9; }
+  .kit { background:#0d0d14; border:1px solid var(--line); border-radius:12px; padding:12px; margin-top:12px; font-size:13px; }
+  .kit div { margin-bottom:8px; } .kit b { color:var(--muted); font-weight:500; display:block; font-size:11px; text-transform:uppercase; letter-spacing:.5px; }
+  /* trace */
+  aside .tp { position:sticky; top:76px; background:var(--panel); border:1px solid var(--line); border-radius:var(--r); padding:16px; max-height:calc(100vh - 100px); overflow:auto; }
+  aside h3 { margin:0 0 4px; font-size:15px; } aside .sub { color:var(--muted); font-size:12px; margin-bottom:12px; }
+  .totals { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
+  .tot { background:#0d0d14; border:1px solid var(--line); border-radius:10px; padding:8px 10px; } .tot b { display:block; font-size:18px; } .tot span { font-size:11px; color:var(--muted); }
+  .ev { border-left:2px solid var(--line); padding:2px 0 10px 10px; font-size:12px; color:var(--muted); position:relative; }
+  .ev::before { content:""; position:absolute; left:-5px; top:5px; width:8px; height:8px; border-radius:50%; background:var(--accent); }
+  .ev.bad::before { background:var(--bad); } .ev b { color:var(--text); }
+  .hide { display:none !important; }
+  footer { text-align:center; color:var(--muted); font-size:12px; padding:20px; }
 </style>
 </head>
 <body>
-<main>
-  <h1>What-If <span>Story Shorts</span></h1>
-  <p class="sub">Name a story. Three agents imagine alternate timelines in parallel, a canon critic scores them, you approve one, and it becomes a narrated vertical short.</p>
-
-  <section class="step">
-    <h2><b>1</b>Pick a story</h2>
-    <label for="story">Book, film or show</label>
-    <input id="story" placeholder="The Hunger Games" maxlength="80">
-    <label for="premise">Your what-if (optional)</label>
-    <input id="premise" placeholder="What if Katniss didn't volunteer?" maxlength="300">
-    <div class="row">
-      <button id="go">Generate 3 what-ifs</button>
-      <button class="ghost ex" data-s="The Hunger Games" data-p="What if Katniss didn't volunteer?">Hunger Games</button>
-      <button class="ghost ex" data-s="Harry Potter" data-p="">Harry Potter</button>
-      <button class="ghost ex" data-s="Romeo and Juliet" data-p="What if the letter reached Romeo in time?">Romeo and Juliet</button>
+<header>
+  <div class="bar">
+    <div class="logo"><b>WHAT IF?</b>Story Shorts</div>
+    <div class="stepper" id="stepper">
+      <div data-s="1" class="on">1 · Story</div><div data-s="2">2 · Pick scenario</div><div data-s="3">3 · Edit script</div><div data-s="4">4 · Render</div>
     </div>
-    <div id="err1" class="err"></div>
+    <button class="tracebtn sm" id="traceToggle">Agent trace</button>
+  </div>
+</header>
+
+<div class="wrap">
+<main>
+  <!-- STEP 1 -->
+  <section class="step" id="s1">
+    <h1 class="hero">Turn any story into a <span>What-If Short</span></h1>
+    <p class="lead">Three writer agents imagine alternate timelines in parallel. A canon critic scores them. You pick one, edit the script, and get a narrated 9:16 video plus a Word script with a ready-to-post title, description and hashtags.</p>
+    <div class="grid2">
+      <div><label class="f" for="story">Book, film or show</label><input type="text" id="story" placeholder="The Hunger Games" maxlength="80"></div>
+      <div><label class="f" for="premise">Your what-if (optional)</label><input type="text" id="premise" placeholder="What if Katniss didn't volunteer?" maxlength="300"></div>
+    </div>
+    <div class="chips">
+      <button class="chip ex" data-s="The Hunger Games" data-p="What if Katniss didn't volunteer?">🏹 Hunger Games</button>
+      <button class="chip ex" data-s="Harry Potter" data-p="">⚡ Harry Potter</button>
+      <button class="chip ex" data-s="Romeo and Juliet" data-p="What if the letter reached Romeo in time?">🌹 Romeo and Juliet</button>
+      <button class="chip ex" data-s="Star Wars: A New Hope" data-p="What if Luke stayed on Tatooine?">🚀 Star Wars</button>
+    </div>
+    <div class="row">
+      <button class="primary" id="go">Generate 3 what-ifs</button>
+      <span class="status" id="st1"></span>
+    </div>
+    <div class="err" id="err1"></div>
   </section>
 
-  <section class="step hidden" id="s2">
-    <h2><b>2</b>Approve one scenario</h2>
-    <p class="muted">Each card was scored by the critic agent. Cards marked <i>revised</i> failed the canon check once and were rewritten. Nothing gets scripted until you approve.</p>
-    <div class="grid" id="cards"></div>
-    <div id="err2" class="err"></div>
-    <details><summary class="muted">Trace and token usage</summary><pre id="trace1"></pre></details>
+  <!-- STEP 2 -->
+  <section class="step locked" id="s2">
+    <div class="shead"><div class="num">2</div><div><h2>Pick your timeline</h2><p>Scored by the critic agent for canon accuracy, plausibility, originality and hook. You have the final say.</p></div></div>
+    <div class="cards" id="cards"><div class="status">Your three scenarios will appear here.</div></div>
+    <div class="err" id="err2"></div>
   </section>
 
-  <section class="step hidden" id="s3">
-    <h2><b>3</b>Script (validated JSON)</h2>
-    <p class="muted" id="scriptmeta"></p>
-    <table><thead><tr><th>#</th><th>On screen</th><th>Narration</th><th>Sec</th><th>Mood</th></tr></thead><tbody id="scenes"></tbody></table>
-    <div class="row"><button id="render">Render video</button>
-      <label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--text)"><input type="checkbox" id="useimg" checked style="width:auto"> Use AI images (falls back to free stock photos, then plain slides)</label>
-      <span class="muted">Takes about 10 to 60 seconds.</span></div>
-    <div id="err3" class="err"></div>
-    <details><summary class="muted">Raw JSON</summary><pre id="rawjson"></pre></details>
+  <!-- STEP 3 -->
+  <section class="step locked" id="s3">
+    <div class="shead"><div class="num">3</div><div><h2>Edit the script</h2><p>Change any text, narration or image prompt, add, delete or reorder scenes, or ask the AI to revise it. Every change is re-checked before rendering.</p></div></div>
+    <div id="editor"><div class="status">Approve a scenario to get its script.</div></div>
   </section>
 
-  <section class="step hidden" id="s4">
-    <h2><b>4</b>Your short</h2>
-    <div class="vidwrap">
-      <video id="vid" controls playsinline></video>
-      <div><p id="rinfo" class="muted"></p><pre id="imginfo"></pre><a id="dl" download="what-if-short.mp4"><button class="ghost">Download MP4</button></a></div>
+  <!-- STEP 4 -->
+  <section class="step locked" id="s4">
+    <div class="shead"><div class="num">4</div><div><h2>Render your short</h2><p>Narration, word-highlighted captions and scene images, stitched into a vertical MP4.</p></div></div>
+    <label class="switch"><input type="checkbox" id="useimg" checked><span class="k"></span>
+      <span><b>Use AI images</b><small>Imagen draws a picture for each scene. If it fails, free stock photos are used, then plain gradient slides. Adds about 10 to 30 seconds.</small></span></label>
+    <div class="row">
+      <button class="primary" id="render">Render video</button>
+      <span class="status" id="st4"></span>
+    </div>
+    <div class="err" id="err4"></div>
+    <div class="result hide" id="result">
+      <div><div class="phone"><video id="vid" controls playsinline></video></div></div>
+      <div>
+        <div id="imgBanner"></div>
+        <div class="thumbs" id="thumbs"></div>
+        <div class="row">
+          <a id="dlmp4" download="what-if-short.mp4"><button class="primary">⬇ Download MP4</button></a>
+          <button class="pink" id="dldocx">⬇ Download Word script (.docx)</button>
+        </div>
+        <div class="status" id="rinfo" style="margin-top:10px"></div>
+        <div class="kit" id="kit"></div>
+      </div>
     </div>
   </section>
 </main>
+
+<aside id="aside">
+  <div class="tp">
+    <h3>Agent trace</h3>
+    <div class="sub">Every agent call this session, with timing and tokens.</div>
+    <div class="totals">
+      <div class="tot"><b id="tCalls">0</b><span>LLM calls</span></div>
+      <div class="tot"><b id="tTok">0</b><span>tokens</span></div>
+    </div>
+    <div id="events"><div class="status">Nothing yet.</div></div>
+    <div class="status" id="ver" style="margin-top:10px"></div>
+  </div>
+</aside>
+</div>
+<footer>Fan-made what-ifs · not affiliated with the original creators · no quotes from the source</footer>
+
 <script>
 const $ = id => document.getElementById(id);
-let story = "", script = null, scriptToken = "";
+const MOODS = ["tense","hopeful","dark","epic","bittersweet","mysterious"];
+const S = { story:"", scenario:null, script:null, token:"", dirty:false, render:null, calls:0, tokens:0 };
 
-async function post(url, body) {
+function esc(s){ return String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+async function api(url, body){
+  const t0 = performance.now();
   const r = await fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
-  if (!r.ok) { let m = r.statusText; try { m = (await r.json()).detail || m; } catch {} throw new Error(typeof m === "string" ? m : JSON.stringify(m)); }
-  return r;
+  const secs = ((performance.now()-t0)/1000).toFixed(1);
+  if (!r.ok){
+    let d = r.statusText; try { d = (await r.json()).detail ?? d; } catch {}
+    const msg = (d && d.problems) ? d.problems : (typeof d === "string" ? d : JSON.stringify(d));
+    logEv(`<b>${url}</b> failed (${r.status}) after ${secs}s`, true);
+    const e = new Error(Array.isArray(msg) ? msg.join("\n") : msg); e.problems = Array.isArray(msg) ? msg : null; throw e;
+  }
+  return {r, secs};
 }
-function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
-function busy(btn, on, label) { btn.disabled = on; if (label) btn.textContent = label; }
+function showErr(el, e){
+  $(el).innerHTML = e.problems ? `Please fix:<ul>${e.problems.map(p=>`<li>${esc(p)}</li>`).join("")}</ul>` : esc(e.message);
+}
+function logEv(html, bad=false){
+  const ev = $("events"); if (ev.querySelector(".status")) ev.innerHTML = "";
+  const d = document.createElement("div"); d.className = "ev" + (bad?" bad":""); d.innerHTML = html; ev.prepend(d);
+}
+function addUsage(u){ if(!u) return; S.calls += u.llm_calls||0; S.tokens += (u.prompt_tokens||0)+(u.completion_tokens||0); $("tCalls").textContent=S.calls; $("tTok").textContent=S.tokens.toLocaleString(); }
+function step(n){
+  document.querySelectorAll("#stepper div").forEach(d => { const k=+d.dataset.s; d.className = k===n ? "on" : (k<n ? "done" : ""); });
+  for (let i=2;i<=4;i++) $("s"+i).classList.toggle("locked", i>n);
+}
+function busy(btn, on, label, light){ btn.disabled = on; btn.innerHTML = on ? `<span class="spin ${light?'light':''}"></span>${label}` : label; }
+function ticker(el, msgs){ let i=0; $(el).textContent = msgs[0]; const h = setInterval(()=>{ i=Math.min(i+1,msgs.length-1); $(el).textContent = msgs[i]; }, 3500); return ()=>{ clearInterval(h); $(el).textContent=""; }; }
 
-document.querySelectorAll(".ex").forEach(b => b.onclick = () => { $("story").value = b.dataset.s; $("premise").value = b.dataset.p; });
+$("traceToggle").onclick = () => $("aside").scrollIntoView({behavior:"smooth"});
+fetch("/healthz").then(r=>r.json()).then(h=>{ $("ver").textContent = `v${h.version} · ${h.model} · images ${h.features?.images?.loaded?"on":"off"}`; }).catch(()=>{});
+document.querySelectorAll(".ex").forEach(b => b.onclick = () => { $("story").value=b.dataset.s; $("premise").value=b.dataset.p; });
 
+/* ---------- step 1 -> 2 ---------- */
 $("go").onclick = async () => {
-  $("err1").textContent = ""; ["s2","s3","s4"].forEach(i => $(i).classList.add("hidden"));
-  story = $("story").value.trim();
+  $("err1").textContent = ""; S.story = $("story").value.trim();
+  if (!S.story) { $("err1").textContent = "Name a story first."; return; }
   busy($("go"), true, "Agents working...");
+  const stop = ticker("st1", ["3 writer agents drafting in parallel...", "Critic checking each one against canon...", "Rewriting anything that broke canon...", "Almost there..."]);
   try {
-    const data = await (await post("/api/scenarios", {story, premise:$("premise").value.trim()})).json();
-    story = data.story;
-    $("cards").innerHTML = "";
-    data.scenarios.forEach(s => $("cards").appendChild(card(s, s.id === data.recommended_id)));
-    $("trace1").textContent = JSON.stringify({trace:data.trace, usage:data.usage}, null, 1);
-    $("s2").classList.remove("hidden");
-  } catch (e) { $("err1").textContent = e.message; }
-  busy($("go"), false, "Generate 3 what-ifs");
+    const {r, secs} = await api("/api/scenarios", {story:S.story, premise:$("premise").value.trim()});
+    const d = await r.json(); S.story = d.story;
+    addUsage(d.usage);
+    const tr = d.trace.map(t => t.step==="fan_out" ? `fan-out ${t.ok}/${t.generators} (${t.s}s)` : t.step==="revise" ? `revised ${t.revised.join(", ")||"none"} (${t.s}s)` : `${t.step} (${t.s}s)`).join(" → ");
+    logEv(`<b>Scenarios</b> · ${secs}s · ${(d.usage.prompt_tokens+d.usage.completion_tokens).toLocaleString()} tokens<br>${esc(tr)}`);
+    $("cards").innerHTML = ""; d.scenarios.forEach(s => $("cards").appendChild(card(s, s.id===d.recommended_id)));
+    step(2); $("s2").scrollIntoView({behavior:"smooth"});
+  } catch(e){ showErr("err1", e); }
+  stop(); busy($("go"), false, "Generate 3 what-ifs");
 };
 
-function meter(name, v) { return `<div class="meter"><span>${name}</span><div class="bar"><i style="width:${v*10}%"></i></div><b>${v}</b></div>`; }
-
-function card(s, rec) {
-  const c = s.critique || {};
-  const el = document.createElement("div");
-  el.className = "sc" + (rec ? " rec" : "");
+function meter(n,v){ return `<div class="m"><span>${n}</span><div class="t"><i style="width:${(v||0)*10}%"></i></div><b>${v??"-"}</b></div>`; }
+function card(s, rec){
+  const c = s.critique || {}; const el = document.createElement("div");
+  el.className = "card" + (rec?" rec":"");
   el.innerHTML = `
-    <div class="badges">${rec ? '<span class="r">Critic pick</span>' : ""}<span>${esc(s.lens)} lens</span>${s.revised ? "<span>revised</span>" : ""}<span>${esc(s.tone)}</span></div>
+    <div class="badges">${rec?'<span class="badge y">★ Critic pick</span>':""}<span class="badge p">${esc(s.lens)} lens</span><span class="badge">${esc(s.tone)}</span>${s.revised?'<span class="badge w">revised</span>':""}</div>
     <h3>${esc(s.title)}</h3>
-    <div class="q">${esc(s.what_if)}</div>
-    <div class="muted">${esc(s.summary)}</div>
-    <div>${meter("Canon", c.canon_fidelity)}${meter("Plausibility", c.plausibility)}${meter("Originality", c.originality)}${meter("Hook", c.hook)}</div>
-    <div class="verdict"><b>Overall ${c.overall}</b> · ${esc(c.verdict)}</div>
-    ${s.first_draft ? `<div class="verdict">Critic rejected the first draft (canon ${s.first_draft.canon_fidelity}/10): ${esc((s.first_draft.canon_issues||[]).join(" "))}</div>` : ""}
-    ${(c.canon_issues||[]).length ? `<ul class="issues">${c.canon_issues.map(i => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}
-    <button>Approve this one</button>`;
-  const btn = el.querySelector("button");
-  btn.onclick = () => approve(s, btn);
-  return el;
+    <div class="whatif">${esc(s.what_if)}</div>
+    <div class="sum">${esc(s.summary)}</div>
+    <div class="meters">${meter("Canon",c.canon_fidelity)}${meter("Plausible",c.plausibility)}${meter("Original",c.originality)}${meter("Hook",c.hook)}</div>
+    <div class="overall"><b>${c.overall??"-"}</b><span class="status">${esc(c.verdict)}</span></div>
+    ${s.first_draft?`<div class="note bad">Critic rejected the first draft (canon ${s.first_draft.canon_fidelity}/10): ${esc((s.first_draft.canon_issues||[]).join(" "))}</div>`:""}
+    ${(c.canon_issues||[]).length?`<div class="note bad">${c.canon_issues.map(esc).join("<br>")}</div>`:""}
+    <button class="primary">Approve & write script</button>`;
+  const b = el.querySelector("button"); b.onclick = () => approve(s, b, el); return el;
 }
 
-async function approve(s, btn) {
-  $("err2").textContent = ""; $("s3").classList.add("hidden"); $("s4").classList.add("hidden");
-  busy(btn, true, "Writing script...");
+/* ---------- step 2 -> 3 ---------- */
+async function approve(s, btn, el){
+  $("err2").textContent = ""; busy(btn, true, "Writing script...");
   try {
-    const data = await (await post("/api/script", {story, scenario:s, approval_token:s.approval_token, approved:true})).json();
-    script = data.script; scriptToken = data.script_token;
-    $("scenes").innerHTML = script.scenes.map((sc, i) => `<tr><td>${i+1}</td><td><b>${esc(sc.on_screen_text)}</b></td><td>${esc(sc.narration)}</td><td>${sc.duration_s}</td><td>${esc(sc.mood)}</td></tr>`).join("");
-    $("scriptmeta").textContent = `"${script.title}" · ${script.scenes.length} scenes · ${script.total_duration}s planned · passed schema + guardrails on attempt ${data.attempts} · ${data.usage.prompt_tokens + data.usage.completion_tokens} tokens`;
-    $("rawjson").textContent = JSON.stringify(script, null, 1);
-    $("s3").classList.remove("hidden");
-    $("s3").scrollIntoView({behavior:"smooth"});
-  } catch (e) { $("err2").textContent = e.message; }
-  busy(btn, false, "Approve this one");
+    const {r, secs} = await api("/api/script", {story:S.story, scenario:s, approval_token:s.approval_token, approved:true});
+    const d = await r.json(); addUsage(d.usage);
+    logEv(`<b>Script</b> · approved "${esc(s.title)}" · ${secs}s · valid on attempt ${d.attempts}`);
+    document.querySelectorAll(".card").forEach(c=>c.classList.remove("chosen")); el.classList.add("chosen");
+    S.scenario = s; setScript(d.script, d.script_token);
+    step(3); $("s3").scrollIntoView({behavior:"smooth"});
+  } catch(e){ showErr("err2", e); }
+  busy(btn, false, "Approve & write script");
 }
 
-$("render").onclick = async () => {
+function setScript(script, token){ S.script = JSON.parse(JSON.stringify(script)); S.token = token; S.dirty = false; drawEditor(); if (curStep() < 3) step(3); $("s4").classList.remove("locked"); }
+function curStep(){ const on = document.querySelector("#stepper .on"); return on ? +on.dataset.s : 1; }
+
+/* ---------- step 3: editor ---------- */
+function totalDur(){ return S.script.scenes.reduce((a,s)=>a+(+s.duration_s||0),0); }
+function drawEditor(){
+  const sc = S.script; const tot = totalDur();
+  $("editor").innerHTML = `
+    <div class="sbar">
+      <div><div class="status">Total length</div><div class="dur ${tot>=30&&tot<=45?"ok":"bad"}" id="durv">${tot.toFixed(1)}s</div></div>
+      <div><div class="status">Scenes</div><div class="dur">${sc.scenes.length}</div></div>
+      <div style="flex:1;min-width:200px"><label class="f" style="margin-top:0">Video title</label><input type="text" data-k="title" value="${esc(sc.title)}"></div>
+      <div class="save ${S.dirty?"dirty":"ok"}" id="savest">${S.dirty?"● Unsaved edits":"✓ Validated"}</div>
+    </div>
+    <div id="scenes"></div>
+    <div class="row"><button id="addsc" ${sc.scenes.length>=8?"disabled":""}>＋ Add scene</button>
+      <button id="savebtn">Check & save edits</button><span class="status">Lengths outside 30 to 45s are re-balanced automatically.</span></div>
+    <div class="err" id="err3"></div>
+    <div class="revise">
+      <label class="f" style="margin-top:0">Ask the AI to revise</label>
+      <textarea id="sugg" placeholder="e.g. Make the hook punchier and end on a cliffhanger" maxlength="300"></textarea>
+      <div class="chips">
+        ${["Make the hook punchier","More dramatic narration","Funnier tone","End on a cliffhanger","Simpler words for a younger audience"].map(t=>`<button class="chip sm qs">${t}</button>`).join("")}
+      </div>
+      <div class="row"><button class="pink" id="revbtn">✨ Revise with AI</button><span class="status" id="st3"></span></div>
+    </div>
+    <details style="margin-top:14px"><summary class="status">Publishing kit (goes into the Word file)</summary>
+      <label class="f">YouTube title</label><input type="text" data-k="youtube_title" value="${esc(sc.youtube_title||"")}" maxlength="100">
+      <label class="f">Description</label><textarea data-k="youtube_description" maxlength="1000">${esc(sc.youtube_description||"")}</textarea>
+      <label class="f">Hashtags (space separated)</label><input type="text" data-k="hashtags" value="${esc((sc.hashtags||[]).join(" "))}">
+    </details>`;
+  const box = $("scenes");
+  sc.scenes.forEach((s,i) => {
+    const w = (s.narration||"").trim().split(/\s+/).filter(Boolean).length; const pace = w/((+s.duration_s)||1);
+    const ow = (s.on_screen_text||"").trim().split(/\s+/).filter(Boolean).length;
+    const d = document.createElement("div"); d.className = "scene";
+    d.innerHTML = `
+      <div class="idx"><div class="n">${i+1}</div>
+        <button class="sm" data-a="up" ${i===0?"disabled":""} title="Move up">↑</button>
+        <button class="sm" data-a="down" ${i===sc.scenes.length-1?"disabled":""} title="Move down">↓</button>
+        <button class="sm" data-a="del" ${sc.scenes.length<=5?"disabled":""} title="Delete scene">✕</button></div>
+      <div>
+        <div class="three">
+          <div><label class="f" style="margin-top:0">On-screen text</label><input type="text" data-f="on_screen_text" value="${esc(s.on_screen_text)}" maxlength="70">
+            <div class="shint ${ow>9?"bad":""}">${ow}/9 words</div></div>
+          <div><label class="f" style="margin-top:0">Seconds</label><input type="number" data-f="duration_s" min="2.5" max="10" step="0.5" value="${s.duration_s}"></div>
+          <div><label class="f" style="margin-top:0">Mood</label><select data-f="mood">${MOODS.map(m=>`<option ${m===s.mood?"selected":""}>${m}</option>`).join("")}</select></div>
+        </div>
+        <label class="f">Narration</label><textarea data-f="narration" maxlength="320">${esc(s.narration)}</textarea>
+        <div class="shint ${pace>3.4?"bad":""}">${w} words · ${pace.toFixed(1)} words/sec ${pace>3.4?"(too fast for the voice, add seconds or cut words)":""}</div>
+        <label class="f">Image prompt</label><textarea data-f="image_prompt" maxlength="300" style="min-height:44px" placeholder="Generic description, no character names">${esc(s.image_prompt||"")}</textarea>
+      </div>`;
+    d.querySelectorAll("[data-f]").forEach(inp => inp.oninput = () => {
+      let v = inp.value; if (inp.dataset.f==="duration_s") v = parseFloat(v)||0;
+      S.script.scenes[i][inp.dataset.f] = v;
+      if (inp.dataset.f==="image_prompt") S.script.scenes[i].image_query = "";
+      markDirty(); if (inp.dataset.f==="duration_s") { const t=totalDur(); $("durv").textContent=t.toFixed(1)+"s"; $("durv").className="dur "+(t>=30&&t<=45?"ok":"bad"); }
+    });
+    d.querySelectorAll("[data-a]").forEach(b => b.onclick = () => {
+      const a = b.dataset.a, arr = S.script.scenes;
+      if (a==="up") [arr[i-1],arr[i]] = [arr[i],arr[i-1]];
+      if (a==="down") [arr[i+1],arr[i]] = [arr[i],arr[i+1]];
+      if (a==="del") arr.splice(i,1);
+      S.dirty = true; drawEditor();
+    });
+    box.appendChild(d);
+  });
+  $("editor").querySelectorAll("[data-k]").forEach(inp => inp.oninput = () => {
+    S.script[inp.dataset.k] = inp.dataset.k==="hashtags" ? inp.value.split(/\s+/).filter(Boolean).slice(0,12) : inp.value; markDirty();
+  });
+  $("addsc").onclick = () => { const last = S.script.scenes[S.script.scenes.length-1];
+    S.script.scenes.push({on_screen_text:"New scene", narration:"Write the voice-over for this scene here.", duration_s:5, mood:last?.mood||"epic", image_prompt:"", image_query:""});
+    S.dirty = true; drawEditor(); };
+  $("savebtn").onclick = () => saveEdits().catch(()=>{});
+  $("revbtn").onclick = revise;
+  document.querySelectorAll(".qs").forEach(b => b.onclick = () => { $("sugg").value = b.textContent; });
+}
+function markDirty(){ S.dirty = true; const s=$("savest"); if (s){ s.className="save dirty"; s.textContent="● Unsaved edits"; } }
+
+async function saveEdits(){
   $("err3").textContent = "";
-  busy($("render"), true, "Rendering...");
   try {
-    const r = await post("/api/render", {story, script, script_token:scriptToken, use_images:$("useimg").checked});
-    const info = JSON.parse(r.headers.get("X-Render-Info") || "{}");
-    const url = URL.createObjectURL(await r.blob());
-    $("vid").src = url; $("dl").href = url;
-    $("rinfo").textContent = `${info.duration_s}s video · ${info.frames} caption frames · voice: ${(info.tts_providers||[]).join(", ")} · rendered in ${info.render_s}s`;
-    $("imginfo").textContent = Array.isArray(info.images) ? info.images.map(p => `Scene ${p.scene}: ${p.source}${p.credit ? " (" + p.credit + ")" : ""}${p.tried.length ? " · fell back after: " + p.tried.join("; ") : ""}`).join("\n") : "Images off";
-    $("s4").classList.remove("hidden");
-    $("s4").scrollIntoView({behavior:"smooth"});
-  } catch (e) { $("err3").textContent = e.message; }
-  busy($("render"), false, "Render video");
+    const {r, secs} = await api("/api/script/edit", {story:S.story, scenario:S.scenario, approval_token:S.scenario.approval_token, script:S.script});
+    const d = await r.json(); logEv(`<b>Edits saved</b> · schema + guardrails passed · new approval token`);
+    setScript(d.script, d.script_token); return true;
+  } catch(e){ showErr("err3", e); throw e; }
+}
+async function revise(){
+  const note = $("sugg").value.trim(); if (!note){ $("err3").textContent = "Write what you want changed first."; return; }
+  $("err3").textContent = ""; busy($("revbtn"), true, "Revising...", false);
+  try {
+    const {r, secs} = await api("/api/script/revise", {story:S.story, scenario:S.scenario, approval_token:S.scenario.approval_token, script:S.script, suggestion:note});
+    const d = await r.json(); addUsage(d.usage);
+    logEv(`<b>AI revision</b> · "${esc(note)}" · ${secs}s · valid on attempt ${d.attempts}`);
+    setScript(d.script, d.script_token); $("st3").textContent = "Revised. Review the changes above.";
+  } catch(e){ showErr("err3", e); }
+  busy($("revbtn"), false, "✨ Revise with AI");
+}
+
+/* ---------- step 4: render ---------- */
+$("render").onclick = async () => {
+  $("err4").textContent = "";
+  if (S.dirty){ try { await saveEdits(); } catch { $("err4").textContent = "Fix the script problems in step 3 first."; return; } }
+  const imgs = $("useimg").checked;
+  busy($("render"), true, "Rendering...");
+  const stop = ticker("st4", imgs ? ["Recording narration and drawing scene images...", "Generating images (falls back to stock photos if needed)...", "Drawing caption frames...", "Encoding the MP4..."] : ["Recording narration...", "Drawing caption frames...", "Encoding the MP4..."]);
+  try {
+    const {r, secs} = await api("/api/render", {story:S.story, script:S.script, script_token:S.token, use_images:imgs});
+    const d = await r.json(); S.render = d;
+    const bin = atob(d.video_b64); const u8 = new Uint8Array(bin.length); for (let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([u8], {type:"video/mp4"}));
+    $("vid").src = url; $("dlmp4").href = url;
+    const sources = Array.isArray(d.images) ? d.images : [];
+    $("thumbs").innerHTML = d.thumbs.map((t,i)=>{ const src = sources[i]?.source || (imgs?"gradient":"slide");
+      const cls = src==="imagen"?"g":(src==="gradient"?"w":"p");
+      return `<div class="th"><img src="data:image/jpeg;base64,${t}" alt="Scene ${i+1}"><span class="badge ${cls}">${esc(src)}</span></div>`; }).join("");
+    if (!imgs) $("imgBanner").innerHTML = `<div class="banner warn">Images were off for this render. Turn on "Use AI images" and render again to add pictures.</div>`;
+    else {
+      const fell = sources.filter(s=>s.source!=="imagen");
+      const why = [...new Set(fell.flatMap(s=>s.tried||[]))].slice(0,3).map(esc).join("<br>");
+      $("imgBanner").innerHTML = !fell.length ? `<div class="banner ok">All ${sources.length} scene images were generated by Imagen.</div>`
+        : `<div class="banner warn">${fell.length} of ${sources.length} scenes could not use Imagen and fell back to ${[...new Set(fell.map(s=>s.source))].join(" / ")}.${why?`<br><small>${why}</small>`:""}</div>`;
+    }
+    $("rinfo").textContent = `${d.duration_s}s · ${d.frames} caption frames · voice: ${(d.tts_providers||[]).join(", ")} · rendered in ${d.render_s}s · ${(d.bytes/1e6).toFixed(1)} MB`;
+    const sc = S.script;
+    $("kit").innerHTML = `<div><b>YouTube title</b>${esc(sc.youtube_title||sc.title)}</div><div><b>Description</b>${esc(sc.youtube_description||"")}</div><div><b>Hashtags</b>${esc((sc.hashtags||[]).join(" "))}</div><button class="sm" id="copykit">Copy all</button>`;
+    $("copykit").onclick = () => navigator.clipboard.writeText(`${sc.youtube_title||sc.title}\n\n${sc.youtube_description||""}\n\n${(sc.hashtags||[]).join(" ")}`);
+    logEv(`<b>Render</b> · ${secs}s · images: ${imgs ? sources.map(s=>s.source).join(", ") : "off"} · voice: ${(d.tts_providers||[]).join(", ")}`);
+    step(4); $("result").classList.remove("hide"); $("result").scrollIntoView({behavior:"smooth"});
+  } catch(e){ showErr("err4", e); }
+  stop(); busy($("render"), false, "Render video");
+};
+
+$("dldocx").onclick = async () => {
+  const b = $("dldocx"); busy(b, true, "Building .docx...", false);
+  try {
+    const d = S.render || {};
+    const {r} = await api("/api/docx", {story:S.story, scenario:S.scenario, script:S.script, script_token:S.token, images:Array.isArray(d.images)?d.images:[], thumbs:d.thumbs||[]});
+    const url = URL.createObjectURL(await r.blob()); const a = document.createElement("a"); a.href=url; a.download="what-if-short.docx"; a.click();
+    logEv(`<b>Word export</b> · script + publishing kit`);
+  } catch(e){ showErr("err4", e); }
+  busy(b, false, "⬇ Download Word script (.docx)");
 };
 </script>
 </body>

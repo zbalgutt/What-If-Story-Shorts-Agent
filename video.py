@@ -6,6 +6,8 @@ with per-frame durations stitched by ffmpeg's concat demuxer, so a 40s short is 
 and one fast x264 encode (well under a minute on 1 Cloud Run vCPU).
 """
 
+import base64
+import io
 import logging
 import os
 import random
@@ -226,6 +228,15 @@ def _scene_audio(voice: dict, length: float) -> bytes:
     return data + b"\x00" * (total - len(data))
 
 
+def _thumb(path: str) -> str:
+    """Small JPEG of a scene, base64, for the UI preview strip and the Word export."""
+    im = Image.open(path)
+    im.thumbnail((180, 320))
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=72)
+    return base64.b64encode(buf.getvalue()).decode()
+
+
 def render(script: dict, story: str, out_path: str | None = None, use_images: bool = False) -> dict:
     t0 = time.time()
     workdir = tempfile.mkdtemp(prefix="short_")
@@ -246,9 +257,10 @@ def render(script: dict, story: str, out_path: str | None = None, use_images: bo
     img_pool.shutdown(wait=False)
     t_img = time.time() - t0
 
-    all_frames, audio, total = [], bytearray(), 0.0
+    all_frames, audio, total, thumbs = [], bytearray(), 0.0, []
     for i, (sc, v) in enumerate(zip(scenes, voices)):
         frames, length = _scene_frames(sc, i, n, story, v, workdir, pics[i])
+        thumbs.append(_thumb(frames[min(1, len(frames) - 1)][0]))
         # Keep audio and video lengths identical per scene (frames are rounded to ms).
         length = sum(d for _, d in frames)
         all_frames += frames
@@ -282,4 +294,5 @@ def render(script: dict, story: str, out_path: str | None = None, use_images: bo
         "tts_s": round(t_tts, 1),
         "images": [{"scene": i + 1, "source": p["source"], "credit": p["credit"], "tried": p["tried"]} for i, p in enumerate(pics) if p] if use_images else "off",
         "images_s": round(t_img, 1) if use_images else 0,
+        "thumbs": thumbs,
     }

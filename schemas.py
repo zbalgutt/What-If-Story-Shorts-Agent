@@ -60,6 +60,10 @@ class Scene(BaseModel):
 class Script(BaseModel):
     title: str = Field(min_length=3, max_length=80)
     scenes: list[Scene] = Field(min_length=5, max_length=8)
+    # Publishing kit, written with the script (optional so hand-edited scripts still validate).
+    youtube_title: str = Field(default="", max_length=100)
+    youtube_description: str = Field(default="", max_length=1000)
+    hashtags: list[str] = Field(default_factory=list, max_length=12)
 
     @property
     def total_duration(self) -> float:
@@ -71,3 +75,37 @@ class Script(BaseModel):
         if not (MIN_TOTAL_S <= t <= MAX_TOTAL_S):
             raise ValueError(f"scene durations add up to {t}s; they must total {MIN_TOTAL_S}-{MAX_TOTAL_S}s")
         return self
+
+
+def fit_durations(script: dict, target: float = 38.0) -> dict:
+    """Rescale scene durations so a hand-edited script lands inside 30-45s (each scene 3-10s)."""
+    scenes = script.get("scenes") or []
+    total = sum(float(s.get("duration_s") or 0) for s in scenes)
+    if not scenes or MIN_TOTAL_S <= total <= MAX_TOTAL_S:
+        return script
+    goal = min(max(target, len(scenes) * 3.0), MAX_TOTAL_S)
+    factor = goal / total if total else 1
+    for s in scenes:
+        words = len(str(s.get("narration", "")).split())
+        d = max(float(s.get("duration_s") or 4) * factor, words / 3.0, 3.0)
+        s["duration_s"] = round(min(d, 10.0), 1)
+    return script
+
+
+def explain(e: Exception) -> list[str]:
+    """Turn a pydantic error into short, human sentences ("Scene 2 narration: ...")."""
+    from pydantic import ValidationError
+
+    if not isinstance(e, ValidationError):
+        return [str(e)]
+    out = []
+    for err in e.errors():
+        loc = list(err.get("loc", []))
+        where = ""
+        if len(loc) >= 2 and loc[0] == "scenes" and isinstance(loc[1], int):
+            where = f"Scene {loc[1] + 1}" + (f" {loc[2].replace('_', ' ')}" if len(loc) > 2 else "")
+        elif loc:
+            where = str(loc[0]).replace("_", " ")
+        msg = err.get("msg", "").replace("Value error, ", "")
+        out.append(f"{where}: {msg}" if where else msg)
+    return out

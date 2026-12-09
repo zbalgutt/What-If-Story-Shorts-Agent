@@ -88,7 +88,17 @@ def script(story: str, user: str) -> dict:
         out.append({"on_screen_text": t, "narration": n, "duration_s": d, "mood": sc.get("tone", "epic"),
                     "image_prompt": "A lone figure on a hill at dusk, wind in the grass, dramatic sky",
                     "image_query": "silhouette hill dusk"})
-    return {"title": sc["title"], "scenes": out}
+    return {"title": sc["title"], "scenes": out, "youtube_title": f"What if? {sc['title']}"[:90],
+            "youtube_description": f"A fan-made what-if about {story}. {sc['what_if']}",
+            "hashtags": ["#whatif", "#fantheory", "#shorts", "#booktok"]}
+
+
+def script_revise(story: str, user: str) -> dict:
+    cur = json.loads(user.split("Current script:\n", 1)[1].split("\nCreator's note:", 1)[0])
+    note = user.rsplit("Creator's note: ", 1)[1].strip()
+    cur["scenes"][0]["on_screen_text"] = " ".join(("Revised: " + cur["scenes"][0]["on_screen_text"]).split()[:9])
+    cur["youtube_description"] = (cur.get("youtube_description") or "") + f" (revised: {note[:60]})"
+    return cur
 
 
 def fake_completion(messages, **kwargs):
@@ -104,6 +114,8 @@ def fake_completion(messages, **kwargs):
         body = scenario(story, _lens(system), revised=True)
     elif role == "CRITIC":
         body = critic(messages[1]["content"])
+    elif role == "SCRIPT_REVISE":
+        body = script_revise(story, messages[1]["content"])
     elif role == "SCRIPT":
         body = script(story, messages[1]["content"])
     else:
