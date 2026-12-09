@@ -125,3 +125,20 @@ def test_render_accepts_browser_number_roundtrip(step1):
     s["total_duration"] = int(s["total_duration"]) if float(s["total_duration"]).is_integer() else s["total_duration"]
     r = client.post("/api/render", json={"story": step1["story"], "script": s, "script_token": out["script_token"]})
     assert r.status_code == 200, r.text
+
+
+def test_health_model():
+    r = client.get("/health/model")
+    assert r.status_code == 200 and r.json()["ok"] is True
+
+
+def test_generator_error_is_reported(monkeypatch):
+    import llm
+
+    def boom(*a, **k):
+        raise PermissionError("403 aiplatform.endpoints.predict denied")
+
+    monkeypatch.setattr(llm, "complete", boom)
+    r = client.post("/api/scenarios", json={"story": "Frozen"})
+    assert r.status_code == 502
+    assert "PermissionError" in r.json()["detail"] and "aiplatform" in r.json()["detail"]

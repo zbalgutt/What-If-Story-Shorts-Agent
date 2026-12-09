@@ -39,6 +39,17 @@ def health():
     return {"ok": True, "model": "fake" if llm.fake_enabled() else llm.MODEL}
 
 
+@app.get("/health/model")
+def health_model():
+    """One tiny completion, so model/auth problems can be diagnosed from a browser."""
+    try:
+        text = llm.complete([{"role": "user", "content": "Reply with the single word OK."}])
+        return {"ok": True, "model": llm.MODEL, "location": llm.LOCATION, "reply": text[:50]}
+    except Exception as e:
+        log.exception("model health check failed")
+        return {"ok": False, "model": llm.MODEL, "location": llm.LOCATION, "error": llm.describe_error(e, 1500)}
+
+
 class ScenarioRequest(BaseModel):
     story: str
     premise: str = ""
@@ -53,7 +64,7 @@ def scenarios(req: ScenarioRequest):
         result = agents.generate_and_critique(req.story.strip(), req.premise.strip())
     except Exception as e:
         log.exception("scenario step failed")
-        raise HTTPException(502, f"Scenario agents failed: {e}")
+        raise HTTPException(502, f"Scenario agents failed: {llm.describe_error(e, 800)}")
     for s in result["scenarios"]:
         s["approval_token"] = hitl.sign("scenario", {"story": result["story"], "scenario": _core(s)})
     return result
@@ -83,7 +94,7 @@ def script(req: ScriptRequest):
         result = agents.write_script(req.story, core)
     except Exception as e:
         log.exception("script step failed")
-        raise HTTPException(502, f"Script agent failed: {e}")
+        raise HTTPException(502, f"Script agent failed: {llm.describe_error(e, 800)}")
     result["script_token"] = hitl.sign("script", {"story": req.story, "script": result["script"]})
     return result
 

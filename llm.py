@@ -4,7 +4,10 @@ Set FAKE_LLM=1 to use the deterministic fake model in fakes.py (tests, evals, of
 """
 
 import os
+import logging
 import threading
+
+log = logging.getLogger("llm")
 
 MODEL = os.environ.get("MODEL", "vertex_ai/gemini-3.5-flash-lite")
 LOCATION = os.environ.get("VERTEX_LOCATION", "global")
@@ -39,6 +42,10 @@ def fake_enabled() -> bool:
     return os.environ.get("FAKE_LLM", "") == "1"
 
 
+def describe_error(e: Exception, limit: int = 600) -> str:
+    return f"{type(e).__name__}: {str(e)[:limit]}"
+
+
 def complete(messages, usage: Usage | None = None, **kwargs) -> str:
     """Return the text of one chat completion."""
     if fake_enabled():
@@ -48,8 +55,15 @@ def complete(messages, usage: Usage | None = None, **kwargs) -> str:
     else:
         import litellm
 
-        kwargs.setdefault("temperature", 0.7)
-        resp = litellm.completion(model=MODEL, vertex_location=LOCATION, messages=messages, **kwargs)
+        # Same call shape as the class example: model + vertex_location only, project comes
+        # from the default credentials. Extra params are tried first and dropped if rejected.
+        try:
+            resp = litellm.completion(model=MODEL, vertex_location=LOCATION, messages=messages, **kwargs)
+        except Exception as e:
+            if not kwargs:
+                raise
+            log.warning("model call with %s failed (%s: %s); retrying plain", list(kwargs), type(e).__name__, str(e)[:300])
+            resp = litellm.completion(model=MODEL, vertex_location=LOCATION, messages=messages)
     if usage is not None:
         usage.add(resp)
     return resp.choices[0].message.content or ""

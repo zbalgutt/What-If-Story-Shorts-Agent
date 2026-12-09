@@ -91,7 +91,10 @@ def script(story: str, user: str) -> dict:
 
 def fake_completion(messages, **kwargs):
     system = messages[0]["content"]
-    role = re.search(r"ROLE: (\w+)", system).group(1)
+    m = re.search(r"ROLE: (\w+)", system)
+    if not m:
+        return _resp("OK", messages)
+    role = m.group(1)
     story = _story(messages)
     if role == "SCENARIO":
         body = scenario(story, _lens(system), revised=False)

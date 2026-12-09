@@ -30,7 +30,7 @@ LENSES = {
     "chance": "A key EVENT turns out differently by luck or timing (someone arrives late, a plan succeeds, a secret leaks early).",
 }
 CANON_REVISE_BELOW = 6
-JSON = {"response_format": {"type": "json_object"}}
+JSON: dict = {}  # plain text JSON (prompted), parsed below; no JSON-mode param
 
 GUARD = (
     "Copyright rules: write everything in your own words. Never quote dialogue, lines, lyrics or "
@@ -46,7 +46,14 @@ def _strip_fences(s: str) -> str:
 
 
 def _parse(s: str) -> dict:
-    return json.loads(_strip_fences(s))
+    s = _strip_fences(s)
+    try:
+        return json.loads(s)
+    except json.JSONDecodeError:
+        a, b = s.find("{"), s.rfind("}")
+        if a == -1 or b <= a:
+            raise
+        return json.loads(s[a : b + 1])
 
 
 # ---------------------------------------------------------------- scenario generators
@@ -95,14 +102,15 @@ def fan_out(story: str, premise: str, usage: llm.Usage) -> list[dict]:
     """Run the three generators in parallel. A failed generator is dropped, not fatal."""
     with ThreadPoolExecutor(max_workers=len(LENSES)) as pool:
         futures = {k: pool.submit(generate_one, story, premise, k, usage) for k in LENSES}
-    out = []
+    out, errors = [], []
     for k, f in futures.items():
         try:
             out.append(f.result())
         except Exception as e:
-            log.warning("generator %s failed: %s", k, e)
+            errors.append(f"[{k}] {llm.describe_error(e)}")
+            log.exception("generator %s failed", k)
     if not out:
-        raise RuntimeError("All scenario generators failed.")
+        raise RuntimeError("All scenario generators failed. First error: " + errors[0])
     return out
 
 
@@ -123,7 +131,7 @@ def critique(story: str, scenarios: list[dict], usage: llm.Usage) -> CriticRepor
     ids = {s["id"] for s in scenarios}
     last_err = ""
     for _ in range(2):
-        raw = llm.complete(messages, usage, temperature=0, **JSON)
+        raw = llm.complete(messages, usage, **JSON)
         try:
             rep = CriticReport.model_validate(_parse(raw))
             got = {c.scenario_id for c in rep.critiques}
