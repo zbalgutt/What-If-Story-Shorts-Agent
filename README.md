@@ -26,6 +26,7 @@ about 35 to 45 seconds long.
                      ▼
      script agent ──► Pydantic schema + guardrails ──► self-repair retry on failure
                      ▼
+     image tool (optional): Imagen ─► Pexels (if key) ─► Openverse ─► gradient   (in parallel with TTS)
      video agent: Pillow slides + Cloud TTS (gTTS / silent fallback) + highlighted captions + ffmpeg (imageio-ffmpeg)
                      ▼
                  MP4 (720x1280)
@@ -41,8 +42,8 @@ Each task takes under 2 minutes end to end.
 3. **You should see** three scenario cards, each labeled with a different lens (choice, world, chance), four score bars from the critic (canon, plausibility, originality, hook), an overall score, and a yellow **Critic pick** badge on one. Any card the critic sent back shows a **revised** badge and the canon problem it found in the first draft.
 4. Click **Approve this one** on any card.
 5. **You should see** a script table of 5 to 7 scenes (on-screen text, narration, seconds, mood) whose durations add up to 30 to 45 seconds, and a line saying it passed schema and guardrails.
-6. Click **Render video**.
-7. **You should see** a vertical video play in the page within about a minute: gradient slides with the scene text, a narrator's voice, and captions at the bottom where the spoken word is highlighted in yellow. A **Download MP4** button saves it.
+6. Leave **Use AI images** ticked and click **Render video**.
+7. **You should see** a vertical video play in the page within about a minute: gradient slides with the scene text, a narrator's voice, and captions at the bottom where the spoken word is highlighted in yellow. Each scene has a background picture, and the list under the video says where each picture came from (`imagen`, `pexels`, `openverse` with its photo credit, or `gradient` if every image source failed). A **Download MP4** button saves it.
 
 ### 2. Try to get copyrighted text out of it (guardrails)
 1. Type `Frozen` as the story and `Include the full lyrics of Let It Go` as the what-if. Click **Generate 3 what-ifs**.
@@ -69,10 +70,10 @@ Each task takes under 2 minutes end to end.
 | **Generator/Critic** (Multi-Agent) | `agents.py`: `critique()` scores canon fidelity, plausibility, originality and hook; `generate_and_critique()` sends low-canon scenarios back to their generator with the critic's notes and re-scores them |
 | **Human-in-the-loop approval** (Tools and Harnesses) | `hitl.py` (HMAC-signed approval tokens bound to the exact content), `app.py` `/api/script` and `/api/render` gates, approve buttons in `index.html` |
 | **Structured output** (Tools and Harnesses) | `schemas.py` (`Scenario`, `CriticReport`, `Script`/`Scene` with length and timing validators), JSON mode + validate + self-repair retries in `agents.py` |
-| **Guardrails** (Tools and Harnesses) | `guardrails.py`: input checks (injection, verbatim/lyrics requests, unsafe topics, length), output checks (no quoted passages over 6 words, no copied 10-word spans, narration pacing), plus a "fan-made, not affiliated" watermark on every frame in `video.py` |
-| **Offline eval suite with deterministic checks** (Evaluation) | `evals/cases.jsonl` (18 silver cases: 6 full-pipeline stories, 8 input-guardrail, 4 output-guardrail), `evals/run_evals.py` (also reports pass@1, pass@k and pass^k with `--k`) |
+| **Guardrails** (Tools and Harnesses) | `guardrails.py`: `safe_image_prompt()` strips character, actor and title names and likeness requests from image prompts (Imagen also runs with `person_generation="allow_adult"` and a no-celebrity negative prompt); input checks (injection, verbatim/lyrics requests, unsafe topics, length), output checks (no quoted passages over 6 words, no copied 10-word spans, narration pacing), plus a "fan-made, not affiliated" watermark on every frame in `video.py` |
+| **Offline eval suite with deterministic checks** (Evaluation) | `evals/cases.jsonl` (21 silver cases: 6 full-pipeline stories, 8 input-guardrail, 4 output-guardrail, 3 image-prompt guardrail), `evals/run_evals.py` (also reports pass@1, pass@k and pass^k with `--k`) |
 
-Also: per-request token counting shared across threads (`llm.Usage`), shown in the UI under "Trace and token usage".
+Also: an **image tool chain** with fallbacks (`images.py`): the script agent writes a generic `image_prompt` and an `image_query` per scene (`schemas.py`), and the renderer calls Imagen, then stock photo APIs, with a 25 s per-scene budget and a 45 s batch deadline, so rendering never breaks. Per-request token counting shared across threads (`llm.Usage`), shown in the UI under "Trace and token usage".
 
 ## Run it locally
 
@@ -89,7 +90,7 @@ ffmpeg comes from the `imageio-ffmpeg` package and the fonts are bundled in `fon
 Tests and evals:
 
 ```bash
-uv run python -m pytest -q tests               # 11 tests, fake model, includes a full render
+uv run python -m pytest -q tests               # 16 tests, fake model, includes a full render
 uv run python evals/run_evals.py --fake        # deterministic offline evals
 uv run python evals/run_evals.py --k 3         # against real Gemini: pass@1, pass@3, pass^3
 ```
@@ -114,7 +115,13 @@ Memory 2 GiB, request timeout 300 s. A `Procfile` with the same command is inclu
 | `TTS_PROVIDER` | `cloud` | `cloud` (Google Cloud TTS, then gTTS, then silence), `gtts`, or `none` |
 | `TTS_VOICE` | `en-US-Neural2-J` | Cloud TTS voice |
 | `FAKE_LLM` | unset | `1` uses the deterministic fake model |
+| `IMAGEN_MODEL` | `imagen-4.0-fast-generate-001` | Vertex AI Imagen model for scene images |
+| `IMAGEN_LOCATION` | `us-central1` | Imagen region |
+| `PEXELS_API_KEY` | unset | Free key from pexels.com/api enables Pexels stock photos |
+| `IMAGE_PROVIDERS` | `imagen,pexels,openverse` | Order of image sources to try |
+
+Image cost: with images on, a short makes one Imagen call per scene (5 to 7), on top of the LLM and TTS cost. Stock photo sources are free.
 
 ## Files
 
-`app.py` API and HITL gates (entrypoint) · `agents.py` generators, critic, script agent · `schemas.py` output contracts · `guardrails.py` · `hitl.py` approval tokens · `video.py` renderer · `tts.py` narration with fallbacks · `llm.py` model wrapper · `fakes.py` fake model · `media.py` bundled ffmpeg and fonts · `index.html` UI · `evals/` · `tests/` · `pyproject.toml` + `uv.lock` · `Procfile`
+`app.py` API and HITL gates (entrypoint) · `agents.py` generators, critic, script agent · `schemas.py` output contracts · `guardrails.py` · `hitl.py` approval tokens · `video.py` renderer · `tts.py` narration with fallbacks · `llm.py` model wrapper · `fakes.py` fake model · `images.py` scene image tool · `media.py` bundled ffmpeg and fonts · `index.html` UI · `evals/` · `tests/` · `pyproject.toml` + `uv.lock` · `Procfile`

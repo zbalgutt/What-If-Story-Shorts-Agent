@@ -103,6 +103,7 @@ class RenderRequest(BaseModel):
     story: str
     script: dict
     script_token: str
+    use_images: bool = False
 
 
 @app.post("/api/render")
@@ -120,7 +121,7 @@ def render(req: RenderRequest):
     if problems:
         raise HTTPException(400, "; ".join(problems))
     try:
-        info = video.render(req.script, req.story)
+        info = video.render(req.script, req.story, use_images=req.use_images)
     except Exception as e:
         log.exception("render failed")
         raise HTTPException(500, f"Video render failed: {e}")

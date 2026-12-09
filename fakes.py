@@ -85,7 +85,9 @@ def script(story: str, user: str) -> dict:
     out = []
     for t, n, d in lines:
         t = " ".join(t.split()[:9])
-        out.append({"on_screen_text": t, "narration": n, "duration_s": d, "mood": sc.get("tone", "epic")})
+        out.append({"on_screen_text": t, "narration": n, "duration_s": d, "mood": sc.get("tone", "epic"),
+                    "image_prompt": "A lone figure on a hill at dusk, wind in the grass, dramatic sky",
+                    "image_query": "silhouette hill dusk"})
     return {"title": sc["title"], "scenes": out}
 
 

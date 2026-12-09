@@ -5,6 +5,7 @@
     python evals/run_evals.py --k 3      # run each pipeline case 3 times: reports pass@1 and pass^3
     python evals/run_evals.py --render   # also render one video per case (slow)
 
+Image cases check the image-prompt guardrail strips names and likeness requests.
 Pipeline cases check the full agent chain against the user story: three distinct scenarios,
 every one scored by the critic, a script that validates, fits 30-45s, is paced for TTS, and
 passes the copyright guardrails. Input/output cases check the guardrails directly.
@@ -56,6 +57,7 @@ def check_pipeline(case: dict, render: bool) -> dict:
     checks["hook_short"] = len(script["scenes"][0]["on_screen_text"].split()) <= 9
     checks["script_guardrails"] = not guardrails.check_script(script)
     checks["first_try_valid"] = out["attempts"] == 1
+    checks["image_prompts_present"] = all(s.get("image_prompt") and s.get("image_query") for s in script["scenes"])
     tokens = res["usage"]["prompt_tokens"] + res["usage"]["completion_tokens"] + out["usage"]["prompt_tokens"] + out["usage"]["completion_tokens"]
     info = {"tokens": tokens, "llm_calls": res["usage"]["llm_calls"] + out["usage"]["llm_calls"], "revised": [s["id"] for s in sc if s.get("revised")]}
     if render:
@@ -83,6 +85,10 @@ def run(args) -> int:
         elif c["type"] == "output":
             flagged = bool(guardrails.check_text(c["text"], [c["source"]] if c.get("source") else None))
             results.append({"id": c["id"], "pass": flagged == c["expect_flagged"], "checks": {"flagged_as_expected": flagged == c["expect_flagged"]}})
+        elif c["type"] == "image":
+            out = guardrails.safe_image_prompt(c["text"], c["story"])
+            ok = all(b.lower() not in out.lower() for b in c.get("must_not_contain", [])) and all(g in out for g in c.get("must_contain", []))
+            results.append({"id": c["id"], "pass": ok, "checks": {"image_prompt_safe": ok}})
         else:
             runs = []
             for _ in range(args.k):

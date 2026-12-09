@@ -45,6 +45,9 @@ class Scene(BaseModel):
     narration: str = Field(min_length=3, max_length=320)
     duration_s: float = Field(ge=2.5, le=10)
     mood: Mood
+    # Optional: generic visual description for the image tool, and 2-4 stock-photo keywords.
+    image_prompt: str = Field(default="", max_length=300)
+    image_query: str = Field(default="", max_length=60)
 
     @field_validator("on_screen_text")
     @classmethod

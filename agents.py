@@ -210,8 +210,13 @@ def write_script(story: str, scenario: dict) -> dict:
         "- The last scene ends on a twist or a question to the viewer.\n"
         "- on_screen_text: 9 words max, punchy. narration: spoken voice-over, plain sentences.\n"
         f"- {GUARD}\n"
+        "- image_prompt: a GENERIC visual description of the scene for an image generator, 10-25 words. "
+        "Never use character, actor, place or franchise names; describe them instead (e.g. 'a young archer "
+        "in a dark forest at dusk'). No text in the image.\n"
+        "- image_query: 2-4 plain keywords for a stock photo search (e.g. 'forest dusk silhouette').\n"
         "Reply with JSON only: {\"title\": str, \"scenes\": [{\"on_screen_text\": str, \"narration\": str, "
-        "\"duration_s\": number, \"mood\": one of tense|hopeful|dark|epic|bittersweet|mysterious}]}"
+        "\"duration_s\": number, \"mood\": one of tense|hopeful|dark|epic|bittersweet|mysterious, "
+        "\"image_prompt\": str, \"image_query\": str}]}"
     )
     s = {k: scenario.get(k) for k in ("title", "what_if", "divergence_point", "summary", "consequences", "tone")}
     messages = [{"role": "system", "content": system}, {"role": "user", "content": f"Story: {story}\nApproved scenario:\n{json.dumps(s, indent=1)}"}]

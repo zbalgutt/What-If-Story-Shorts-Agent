@@ -142,3 +142,50 @@ def test_generator_error_is_reported(monkeypatch):
     r = client.post("/api/scenarios", json={"story": "Frozen"})
     assert r.status_code == 502
     assert "PermissionError" in r.json()["detail"] and "aiplatform" in r.json()["detail"]
+
+
+def test_image_prompt_guardrail():
+    import guardrails
+
+    p = guardrails.safe_image_prompt("Katniss aims her bow at Peeta, photo of Jennifer Lawrence", "The Hunger Games")
+    for bad in ("Katniss", "Peeta", "Jennifer", "Lawrence", "photo of", "Hunger"):
+        assert bad not in p
+    assert "no text" in p
+    assert guardrails.safe_image_prompt("A young archer in a dark forest", "The Hunger Games").startswith("A young archer")
+
+
+def _img_flow(step1):
+    out = _approve(step1).json()
+    return client.post("/api/render", json={"story": step1["story"], "script": out["script"], "script_token": out["script_token"], "use_images": True})
+
+
+def test_images_fall_back_to_gradient(monkeypatch, step1):
+    import images
+
+    def fail(*a):
+        raise RuntimeError("provider down")
+
+    monkeypatch.setattr(images, "FUNCS", {"imagen": fail, "pexels": fail, "openverse": fail})
+    r = _img_flow(step1)
+    assert r.status_code == 200
+    info = json.loads(r.headers["x-render-info"])
+    assert {p["source"] for p in info["images"]} == {"gradient"}
+    assert all(len(p["tried"]) == 3 for p in info["images"])
+
+
+def test_images_used_when_provider_works(monkeypatch, step1):
+    import images
+    from PIL import Image
+
+    seen = []
+
+    def fake_imagen(prompt, query):
+        seen.append(prompt)
+        return Image.new("RGB", (576, 1024), (40, 90, 60)), ""
+
+    monkeypatch.setattr(images, "FUNCS", {"imagen": fake_imagen})
+    r = _img_flow(step1)
+    assert r.status_code == 200
+    info = json.loads(r.headers["x-render-info"])
+    assert {p["source"] for p in info["images"]} == {"imagen"}
+    assert seen and all("no logos" in p for p in seen)

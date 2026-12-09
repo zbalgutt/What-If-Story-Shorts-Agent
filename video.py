@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+import images
 import media
 import tts
 
@@ -91,8 +92,26 @@ def _background(mood: str, seed: int) -> Image.Image:
     return img
 
 
-def _scene_base(scene: dict, idx: int, n: int, story: str) -> Image.Image:
-    img = _background(scene["mood"], idx * 7 + 3)
+def _photo_background(photo: Image.Image, mood: str) -> Image.Image:
+    """Cover-fit the scene image to 9:16, tint it with the mood colour and darken for legible text."""
+    sw, sh = photo.size
+    scale = max(W / sw, H / sh)
+    photo = photo.resize((int(sw * scale) + 1, int(sh * scale) + 1), Image.LANCZOS)
+    left, top = (photo.width - W) // 2, (photo.height - H) // 2
+    img = photo.crop((left, top, left + W, top + H)).convert("RGBA")
+    tint = Image.new("RGBA", (W, H), PALETTES.get(mood, PALETTES["epic"])[1] + (50,))
+    img = Image.alpha_composite(img, tint)
+    shade = Image.new("L", (1, H))
+    for y in range(H):
+        t = y / (H - 1)
+        shade.putpixel((0, y), int(70 + 100 * abs(t - 0.5) * 2))  # darker at top and bottom
+    black = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    black.putalpha(shade.resize((W, H)))
+    return Image.alpha_composite(img, black)
+
+
+def _scene_base(scene: dict, idx: int, n: int, story: str, photo=None, credit: str = "") -> Image.Image:
+    img = _photo_background(photo, scene["mood"]) if photo is not None else _background(scene["mood"], idx * 7 + 3)
     d = ImageDraw.Draw(img)
     # Progress bar: one segment per scene.
     gap, seg = 8, (W - 60 - 8 * (n - 1)) / n
@@ -116,6 +135,9 @@ def _scene_base(scene: dict, idx: int, n: int, story: str) -> Image.Image:
     # Watermark.
     ww = d.textlength(WATERMARK, font=F_WM)
     d.text(((W - ww) / 2, H - 60), WATERMARK, font=F_WM, fill=(200, 200, 205))
+    if credit:
+        cw = d.textlength(credit[:80], font=F_WM)
+        d.text(((W - cw) / 2, H - 88), credit[:80], font=F_WM, fill=(200, 200, 205))
     return img
 
 
@@ -160,9 +182,10 @@ def _caption_frame(base: Image.Image, words: list[str], chunk: list[int], active
     return img.convert("RGB")
 
 
-def _scene_frames(scene, idx, n, story, voice, workdir):
+def _scene_frames(scene, idx, n, story, voice, workdir, pic=None):
     """Return [(jpg_path, seconds)] and the scene's total length."""
-    base = _scene_base(scene, idx, n, story)
+    pic = pic or {}
+    base = _scene_base(scene, idx, n, story, pic.get("image"), pic.get("credit", ""))
     words, times = voice["words"], voice["times"]
     length = max(scene["duration_s"], voice["duration"] + AUDIO_LEAD + SCENE_TAIL)
     frames = []
@@ -203,18 +226,29 @@ def _scene_audio(voice: dict, length: float) -> bytes:
     return data + b"\x00" * (total - len(data))
 
 
-def render(script: dict, story: str, out_path: str | None = None) -> dict:
+def render(script: dict, story: str, out_path: str | None = None, use_images: bool = False) -> dict:
     t0 = time.time()
     workdir = tempfile.mkdtemp(prefix="short_")
     scenes = script["scenes"]
     n = len(scenes)
+    # Images (optional) are fetched at the same time as the narration.
+    img_pool = ThreadPoolExecutor(max_workers=1)
+    img_future = img_pool.submit(images.scene_images, scenes, story) if use_images else None
     with ThreadPoolExecutor(max_workers=min(4, n)) as pool:
         voices = list(pool.map(lambda a: tts.synthesize(a[1]["narration"], workdir, f"v{a[0]:02d}"), enumerate(scenes)))
     t_tts = time.time() - t0
+    pics = [None] * n
+    if img_future is not None:
+        try:
+            pics = img_future.result(timeout=images.BATCH_DEADLINE_S + 5)
+        except Exception as e:
+            log.warning("images skipped: %s", e)
+    img_pool.shutdown(wait=False)
+    t_img = time.time() - t0
 
     all_frames, audio, total = [], bytearray(), 0.0
     for i, (sc, v) in enumerate(zip(scenes, voices)):
-        frames, length = _scene_frames(sc, i, n, story, v, workdir)
+        frames, length = _scene_frames(sc, i, n, story, v, workdir, pics[i])
         # Keep audio and video lengths identical per scene (frames are rounded to ms).
         length = sum(d for _, d in frames)
         all_frames += frames
@@ -246,4 +280,6 @@ def render(script: dict, story: str, out_path: str | None = None) -> dict:
         "tts_providers": sorted({v["provider"] for v in voices}),
         "render_s": round(time.time() - t0, 1),
         "tts_s": round(t_tts, 1),
+        "images": [{"scene": i + 1, "source": p["source"], "credit": p["credit"], "tried": p["tried"]} for i, p in enumerate(pics) if p] if use_images else "off",
+        "images_s": round(t_img, 1) if use_images else 0,
     }

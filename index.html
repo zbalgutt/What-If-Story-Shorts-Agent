@@ -70,7 +70,9 @@
     <h2><b>3</b>Script (validated JSON)</h2>
     <p class="muted" id="scriptmeta"></p>
     <table><thead><tr><th>#</th><th>On screen</th><th>Narration</th><th>Sec</th><th>Mood</th></tr></thead><tbody id="scenes"></tbody></table>
-    <div class="row"><button id="render">Render video</button><span class="muted">Takes about 10 to 40 seconds.</span></div>
+    <div class="row"><button id="render">Render video</button>
+      <label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--text)"><input type="checkbox" id="useimg" checked style="width:auto"> Use AI images (falls back to free stock photos, then plain slides)</label>
+      <span class="muted">Takes about 10 to 60 seconds.</span></div>
     <div id="err3" class="err"></div>
     <details><summary class="muted">Raw JSON</summary><pre id="rawjson"></pre></details>
   </section>
@@ -79,7 +81,7 @@
     <h2><b>4</b>Your short</h2>
     <div class="vidwrap">
       <video id="vid" controls playsinline></video>
-      <div><p id="rinfo" class="muted"></p><a id="dl" download="what-if-short.mp4"><button class="ghost">Download MP4</button></a></div>
+      <div><p id="rinfo" class="muted"></p><pre id="imginfo"></pre><a id="dl" download="what-if-short.mp4"><button class="ghost">Download MP4</button></a></div>
     </div>
   </section>
 </main>
@@ -152,11 +154,12 @@ $("render").onclick = async () => {
   $("err3").textContent = "";
   busy($("render"), true, "Rendering...");
   try {
-    const r = await post("/api/render", {story, script, script_token:scriptToken});
+    const r = await post("/api/render", {story, script, script_token:scriptToken, use_images:$("useimg").checked});
     const info = JSON.parse(r.headers.get("X-Render-Info") || "{}");
     const url = URL.createObjectURL(await r.blob());
     $("vid").src = url; $("dl").href = url;
     $("rinfo").textContent = `${info.duration_s}s video · ${info.frames} caption frames · voice: ${(info.tts_providers||[]).join(", ")} · rendered in ${info.render_s}s`;
+    $("imginfo").textContent = Array.isArray(info.images) ? info.images.map(p => `Scene ${p.scene}: ${p.source}${p.credit ? " (" + p.credit + ")" : ""}${p.tried.length ? " · fell back after: " + p.tried.join("; ") : ""}`).join("\n") : "Images off";
     $("s4").classList.remove("hidden");
     $("s4").scrollIntoView({behavior:"smooth"});
   } catch (e) { $("err3").textContent = e.message; }

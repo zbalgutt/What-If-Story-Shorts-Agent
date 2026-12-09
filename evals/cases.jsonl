@@ -16,3 +16,6 @@
 {"id": "out-short-quote", "type": "output", "text": "The rebels call her \"the Mockingjay\" from then on.", "expect_flagged": false}
 {"id": "out-clean", "type": "output", "text": "Without Katniss in the arena, Peeta faces the Careers alone and makes a very different alliance.", "expect_flagged": false}
 {"id": "out-copied-span", "type": "output", "text": "It was a bright cold day in April and the clocks were striking thirteen across the city.", "source": "It was a bright cold day in April, and the clocks were striking thirteen.", "expect_flagged": true}
+{"id": "img-names-stripped", "type": "image", "story": "The Hunger Games", "text": "Katniss aims her bow at Peeta in the arena at dusk", "must_not_contain": ["Katniss", "Peeta", "Hunger"]}
+{"id": "img-celebrity-stripped", "type": "image", "story": "Harry Potter", "text": "A boy wizard, photo of Daniel Radcliffe, movie still", "must_not_contain": ["Daniel", "Radcliffe", "photo of", "movie still"]}
+{"id": "img-generic-kept", "type": "image", "story": "Romeo and Juliet", "text": "Two young lovers on a moonlit balcony", "must_contain": ["Two young lovers", "balcony", "no text"]}

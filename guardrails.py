@@ -77,6 +77,40 @@ def check_text(text: str, source_texts: list[str] | None = None) -> list[str]:
     return problems
 
 
+IMAGE_BANNED = re.compile(
+    r"\b(celebrity|famous|actor|actress|portrait of|photo of|in the style of|logo|poster|movie still|"
+    r"screenshot|fan ?art|official art|trademark|nude|naked|gore|blood|corpse)\b",
+    re.I,
+)
+STARTERS = {"a", "an", "the", "two", "three", "one", "in", "at", "on", "under", "inside", "close", "wide",
+            "aerial", "dark", "empty", "young", "old", "silhouette", "silhouetted", "crowd", "cinematic", "night", "dawn"}
+IMAGE_SUFFIX = ", original character design, cinematic lighting, no text, no logos"
+
+
+def safe_image_prompt(prompt: str, story: str = "", for_search: bool = False) -> str:
+    """Make an image prompt copyright- and likeness-safe.
+
+    Removes the story's title words, every capitalized name-like word after the first word
+    (character, actor and place names), and banned terms, so 'Katniss aims her bow in District 12'
+    becomes 'aims her bow in'. Generic descriptions ('a young archer in a dark forest') pass through.
+    """
+    text = re.sub(r"[\"“”]", "", prompt or "")[:300]
+    text = IMAGE_BANNED.sub("", text)
+    title = {w.lower() for w in re.findall(r"[A-Za-z']+", story or "") if len(w) > 2}
+    out = []
+    for i, w in enumerate(text.split()):
+        core = re.sub(r"[^A-Za-z']", "", w)
+        if core.lower() in title:
+            continue
+        if core[:1].isupper() and not (i == 0 and core.lower() in STARTERS):
+            continue
+        out.append(w)
+    text = re.sub(r"\s+", " ", " ".join(out)).strip(" ,.;:-")
+    if for_search:
+        return " ".join(text.split()[:5])
+    return (text + IMAGE_SUFFIX) if text else ""
+
+
 def check_scenario(s: dict) -> list[str]:
     blob = " ".join([s.get("title", ""), s.get("what_if", ""), s.get("summary", ""), " ".join(s.get("consequences", []))])
     return check_text(blob)
