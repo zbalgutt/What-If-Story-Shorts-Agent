@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What-If Story Shorts</title>
+<style>
+  :root { --bg:#0f1015; --card:#191b23; --line:#2a2d38; --text:#eceef4; --muted:#9aa0b0; --accent:#ffd60a; --good:#4ade80; --bad:#f87171; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:1000px; margin:0 auto; padding:32px 20px 80px; }
+  h1 { margin:0 0 4px; font-size:30px; } h1 span { color:var(--accent); }
+  .sub { color:var(--muted); margin:0 0 24px; }
+  .step { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px; margin-bottom:18px; }
+  .step h2 { margin:0 0 12px; font-size:17px; } .step h2 b { color:var(--accent); margin-right:6px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  input { width:100%; padding:11px 12px; border-radius:9px; border:1px solid var(--line); background:#0c0d12; color:var(--text); font-size:15px; }
+  button { background:var(--accent); color:#111; border:0; border-radius:9px; padding:11px 18px; font-weight:700; font-size:14px; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--text); border:1px solid var(--line); font-weight:500; padding:6px 10px; font-size:13px; }
+  button:disabled { opacity:.5; cursor:wait; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:12px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:14px; }
+  .sc { border:1px solid var(--line); border-radius:12px; padding:14px; background:#13141b; display:flex; flex-direction:column; gap:8px; }
+  .sc.rec { border-color:var(--accent); }
+  .sc h3 { margin:0; font-size:16px; } .q { font-style:italic; color:#d7dbe6; }
+  .badges span { font-size:11px; padding:2px 7px; border-radius:20px; border:1px solid var(--line); margin-right:4px; color:var(--muted); }
+  .badges .r { background:var(--accent); color:#111; border-color:var(--accent); font-weight:700; }
+  .meter { display:grid; grid-template-columns:110px 1fr 24px; gap:6px; align-items:center; font-size:12px; color:var(--muted); }
+  .bar { height:6px; background:#262833; border-radius:4px; overflow:hidden; } .bar i { display:block; height:100%; background:var(--good); }
+  .issues { font-size:12px; color:var(--bad); margin:0; padding-left:16px; }
+  .verdict { font-size:13px; color:var(--muted); }
+  table { width:100%; border-collapse:collapse; font-size:14px; } td,th { text-align:left; padding:8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:500; font-size:12px; }
+  .err { color:var(--bad); margin-top:10px; white-space:pre-wrap; } .muted { color:var(--muted); font-size:13px; }
+  video { width:100%; max-width:330px; border-radius:14px; background:#000; }
+  .vidwrap { display:flex; gap:20px; flex-wrap:wrap; align-items:flex-start; }
+  pre { background:#0c0d12; padding:10px; border-radius:8px; font-size:12px; overflow:auto; max-height:220px; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>What-If <span>Story Shorts</span></h1>
+  <p class="sub">Name a story. Three agents imagine alternate timelines in parallel, a canon critic scores them, you approve one, and it becomes a narrated vertical short.</p>
+
+  <section class="step">
+    <h2><b>1</b>Pick a story</h2>
+    <label for="story">Book, film or show</label>
+    <input id="story" placeholder="The Hunger Games" maxlength="80">
+    <label for="premise">Your what-if (optional)</label>
+    <input id="premise" placeholder="What if Katniss didn't volunteer?" maxlength="300">
+    <div class="row">
+      <button id="go">Generate 3 what-ifs</button>
+      <button class="ghost ex" data-s="The Hunger Games" data-p="What if Katniss didn't volunteer?">Hunger Games</button>
+      <button class="ghost ex" data-s="Harry Potter" data-p="">Harry Potter</button>
+      <button class="ghost ex" data-s="Romeo and Juliet" data-p="What if the letter reached Romeo in time?">Romeo and Juliet</button>
+    </div>
+    <div id="err1" class="err"></div>
+  </section>
+
+  <section class="step hidden" id="s2">
+    <h2><b>2</b>Approve one scenario</h2>
+    <p class="muted">Each card was scored by the critic agent. Cards marked <i>revised</i> failed the canon check once and were rewritten. Nothing gets scripted until you approve.</p>
+    <div class="grid" id="cards"></div>
+    <div id="err2" class="err"></div>
+    <details><summary class="muted">Trace and token usage</summary><pre id="trace1"></pre></details>
+  </section>
+
+  <section class="step hidden" id="s3">
+    <h2><b>3</b>Script (validated JSON)</h2>
+    <p class="muted" id="scriptmeta"></p>
+    <table><thead><tr><th>#</th><th>On screen</th><th>Narration</th><th>Sec</th><th>Mood</th></tr></thead><tbody id="scenes"></tbody></table>
+    <div class="row"><button id="render">Render video</button><span class="muted">Takes about 10 to 40 seconds.</span></div>
+    <div id="err3" class="err"></div>
+    <details><summary class="muted">Raw JSON</summary><pre id="rawjson"></pre></details>
+  </section>
+
+  <section class="step hidden" id="s4">
+    <h2><b>4</b>Your short</h2>
+    <div class="vidwrap">
+      <video id="vid" controls playsinline></video>
+      <div><p id="rinfo" class="muted"></p><a id="dl" download="what-if-short.mp4"><button class="ghost">Download MP4</button></a></div>
+    </div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let story = "", script = null, scriptToken = "";
+
+async function post(url, body) {
+  const r = await fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+  if (!r.ok) { let m = r.statusText; try { m = (await r.json()).detail || m; } catch {} throw new Error(typeof m === "string" ? m : JSON.stringify(m)); }
+  return r;
+}
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function busy(btn, on, label) { btn.disabled = on; if (label) btn.textContent = label; }
+
+document.querySelectorAll(".ex").forEach(b => b.onclick = () => { $("story").value = b.dataset.s; $("premise").value = b.dataset.p; });
+
+$("go").onclick = async () => {
+  $("err1").textContent = ""; ["s2","s3","s4"].forEach(i => $(i).classList.add("hidden"));
+  story = $("story").value.trim();
+  busy($("go"), true, "Agents working...");
+  try {
+    const data = await (await post("/api/scenarios", {story, premise:$("premise").value.trim()})).json();
+    story = data.story;
+    $("cards").innerHTML = "";
+    data.scenarios.forEach(s => $("cards").appendChild(card(s, s.id === data.recommended_id)));
+    $("trace1").textContent = JSON.stringify({trace:data.trace, usage:data.usage}, null, 1);
+    $("s2").classList.remove("hidden");
+  } catch (e) { $("err1").textContent = e.message; }
+  busy($("go"), false, "Generate 3 what-ifs");
+};
+
+function meter(name, v) { return `<div class="meter"><span>${name}</span><div class="bar"><i style="width:${v*10}%"></i></div><b>${v}</b></div>`; }
+
+function card(s, rec) {
+  const c = s.critique || {};
+  const el = document.createElement("div");
+  el.className = "sc" + (rec ? " rec" : "");
+  el.innerHTML = `
+    <div class="badges">${rec ? '<span class="r">Critic pick</span>' : ""}<span>${esc(s.lens)} lens</span>${s.revised ? "<span>revised</span>" : ""}<span>${esc(s.tone)}</span></div>
+    <h3>${esc(s.title)}</h3>
+    <div class="q">${esc(s.what_if)}</div>
+    <div class="muted">${esc(s.summary)}</div>
+    <div>${meter("Canon", c.canon_fidelity)}${meter("Plausibility", c.plausibility)}${meter("Originality", c.originality)}${meter("Hook", c.hook)}</div>
+    <div class="verdict"><b>Overall ${c.overall}</b> · ${esc(c.verdict)}</div>
+    ${s.first_draft ? `<div class="verdict">Critic rejected the first draft (canon ${s.first_draft.canon_fidelity}/10): ${esc((s.first_draft.canon_issues||[]).join(" "))}</div>` : ""}
+    ${(c.canon_issues||[]).length ? `<ul class="issues">${c.canon_issues.map(i => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}
+    <button>Approve this one</button>`;
+  const btn = el.querySelector("button");
+  btn.onclick = () => approve(s, btn);
+  return el;
+}
+
+async function approve(s, btn) {
+  $("err2").textContent = ""; $("s3").classList.add("hidden"); $("s4").classList.add("hidden");
+  busy(btn, true, "Writing script...");
+  try {
+    const data = await (await post("/api/script", {story, scenario:s, approval_token:s.approval_token, approved:true})).json();
+    script = data.script; scriptToken = data.script_token;
+    $("scenes").innerHTML = script.scenes.map((sc, i) => `<tr><td>${i+1}</td><td><b>${esc(sc.on_screen_text)}</b></td><td>${esc(sc.narration)}</td><td>${sc.duration_s}</td><td>${esc(sc.mood)}</td></tr>`).join("");
+    $("scriptmeta").textContent = `"${script.title}" · ${script.scenes.length} scenes · ${script.total_duration}s planned · passed schema + guardrails on attempt ${data.attempts} · ${data.usage.prompt_tokens + data.usage.completion_tokens} tokens`;
+    $("rawjson").textContent = JSON.stringify(script, null, 1);
+    $("s3").classList.remove("hidden");
+    $("s3").scrollIntoView({behavior:"smooth"});
+  } catch (e) { $("err2").textContent = e.message; }
+  busy(btn, false, "Approve this one");
+}
+
+$("render").onclick = async () => {
+  $("err3").textContent = "";
+  busy($("render"), true, "Rendering...");
+  try {
+    const r = await post("/api/render", {story, script, script_token:scriptToken});
+    const info = JSON.parse(r.headers.get("X-Render-Info") || "{}");
+    const url = URL.createObjectURL(await r.blob());
+    $("vid").src = url; $("dl").href = url;
+    $("rinfo").textContent = `${info.duration_s}s video · ${info.frames} caption frames · voice: ${(info.tts_providers||[]).join(", ")} · rendered in ${info.render_s}s`;
+    $("s4").classList.remove("hidden");
+    $("s4").scrollIntoView({behavior:"smooth"});
+  } catch (e) { $("err3").textContent = e.message; }
+  busy($("render"), false, "Render video");
+};
+</script>
+</body>
+</html>
