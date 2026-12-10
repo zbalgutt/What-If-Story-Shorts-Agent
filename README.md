@@ -26,7 +26,7 @@ about 35 to 45 seconds long.
                      ▼
      script agent ──► Pydantic schema + guardrails ──► self-repair retry on failure
                      ▼
-     image tool (optional): Imagen ─► Pexels (if key) ─► Openverse ─► gradient   (in parallel with TTS)
+     image tool (optional): Imagen ─► Pexels (if key) ─► Openverse ─► Wikimedia ─► gradient   (in parallel with TTS)
      video agent: Pillow slides + Cloud TTS (gTTS / silent fallback) + highlighted captions + ffmpeg (imageio-ffmpeg)
                      ▼
                  MP4 (720x1280)
@@ -43,9 +43,9 @@ Each task takes under 2 minutes end to end.
 2. Click the **The Hunger Games: What if Katniss never volunteered?** example card (it fills in both fields), then **Generate 3 what-ifs**.
 3. **You should see** three scenario cards, each labeled with a different lens (choice, world, chance), four score bars from the critic (canon, plausibility, originality, hook), an overall score, and a yellow **Critic pick** badge on one. Any card the critic sent back shows a **revised** badge and the canon problem it found in the first draft.
 4. Click **Approve & write script** on any card.
-5. **You should see** step 3, an editable script: 5 to 7 scene cards (on-screen text, seconds, mood, narration, image prompt), a total length between 30 and 45 seconds, and a green "Validated" mark.
+5. **You should see** step 3, an editable script: 5 to 7 scene cards (on-screen text, seconds, mood, narration, image prompt), a total length between 30 and 45 seconds, and a green "Script checked and ready" bar.
 6. In step 4, leave the **Use AI images** switch on and click **Render video**.
-7. **You should see** a vertical video play in the page within about a minute: gradient slides with the scene text, a narrator's voice, and captions at the bottom where the spoken word is highlighted in yellow. Each scene has a background picture, and the list under the video says where each picture came from (`imagen`, `pexels`, `openverse` with its photo credit, or `gradient` if every image source failed). **Download MP4** saves the video, and **Download Word script (.docx)** saves a Word document with the scenario, every scene's text, narration and image source, and a suggested YouTube title, description and hashtags.
+7. **You should see** a vertical video play in the page within about a minute: gradient slides with the scene text, a narrator's voice, and captions at the bottom where the spoken word is highlighted in yellow. Each scene has a background picture, and the list under the video says where each picture came from (`imagen`, `pexels`, `openverse` or `wikimedia` with its photo credit, or `gradient` if every image source failed). **Download MP4** saves the video, and **Download Word script (.docx)** saves a Word document with the scenario, every scene's text, narration and image source, and a suggested YouTube title, description and hashtags.
 
 ### 1b. Ask anything (explainer mode)
 1. Click **Ask anything** at the top of step 1, then the **Why was Zuko obsessed with finding the Avatar?** example card, then **Generate 3 angles**.
@@ -62,8 +62,8 @@ Each task takes under 2 minutes end to end.
 ### 3. Your own story: override the critic, edit the script, ask for a revision (human-in-the-loop)
 1. Enter any story you know well, for example `Romeo and Juliet` with `What if the letter reached Romeo in time?`.
 2. Read the critic's scores, then approve a card that is **not** the Critic pick.
-3. In step 3, change scene 1's on-screen text, move a scene up with ↑, delete a scene with ✕, then click **Check & save edits**.
-4. **You should see** "Validated" again, with durations re-balanced into 30 to 45 seconds. Now type more than 9 words into an on-screen text box and save: **you should see** "Scene N on screen text: must be 9 words or fewer".
+3. In step 3, change scene 1's on-screen text, move a scene up with ↑, delete a scene with ✕, then click the big **Save my edits** button (the bar turns yellow when you have unsaved changes).
+4. **You should see** "Saved! Your edits passed all checks", with durations re-balanced into 30 to 45 seconds. Now type more than 9 words into an on-screen text box and save: **you should see** "Scene N on screen text: must be 9 words or fewer".
 5. Type `Make the hook punchier` in **Ask the AI to revise** (or click that chip) and click **Revise with AI**. **You should see** the script rewritten with the change, still validated.
 6. Render. **You should see** the video follow your scenario and your edits.
 4. Optional, to see the approval gate is enforced on the server and not just hidden in the UI:
@@ -126,10 +126,12 @@ Memory 2 GiB, request timeout 300 s. A `Procfile` with the same command is inclu
 | `TTS_PROVIDER` | `cloud` | `cloud` (Google Cloud TTS, then gTTS, then silence), `gtts`, or `none` |
 | `TTS_VOICE` | `en-US-Neural2-J` | Cloud TTS voice |
 | `FAKE_LLM` | unset | `1` uses the deterministic fake model |
-| `IMAGEN_MODEL` | `imagen-4.0-fast-generate-001` | Vertex AI Imagen model for scene images |
-| `IMAGEN_LOCATION` | `us-central1` | Imagen region |
-| `PEXELS_API_KEY` | unset | Free key from pexels.com/api enables Pexels stock photos |
-| `IMAGE_PROVIDERS` | `imagen,pexels,openverse` | Order of image sources to try |
+| `IMAGEN_MODELS` | `imagen-4.0-fast-generate-001,imagen-4.0-generate-001,imagen-3.0-fast-generate-001,imagen-3.0-generate-002,imagen-3.0-generate-001` | Imagen model IDs to try in order; the first one the project can use is cached |
+| `IMAGEN_LOCATION` | `us-central1,global` | Imagen regions to try in order |
+| `PEXELS_API_KEY` | unset | Optional free key from pexels.com/api; Pexels is skipped without it |
+| `IMAGE_PROVIDERS` | `imagen,pexels,openverse,wikimedia` | Order of image sources to try |
+
+Image diagnostics: open `/health/images` to see which Imagen model and region work for the project and why the others failed. `/health/images?refresh=1&test=1` re-checks and generates one test image.
 
 Image cost: with images on, a short makes one Imagen call per scene (5 to 7), on top of the LLM and TTS cost. Stock photo sources are free.
 

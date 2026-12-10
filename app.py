@@ -29,7 +29,7 @@ import llm
 import video
 from schemas import Script, explain, fit_durations
 
-VERSION = "1.4.0-ask-anything"
+VERSION = "1.5.0-imagen-fallbacks"
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("app")
 app = FastAPI(title="What-If Story Shorts")
@@ -38,7 +38,8 @@ ROOT = Path(__file__).parent
 
 @app.get("/")
 def index():
-    return FileResponse(ROOT / "index.html")
+    # no-cache so a new deploy shows up right away instead of an old cached page
+    return FileResponse(ROOT / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/healthz")
@@ -67,6 +68,19 @@ def health_model():
     except Exception as e:
         log.exception("model health check failed")
         return {"ok": False, "model": llm.MODEL, "location": llm.LOCATION, "error": llm.describe_error(e, 1500)}
+
+
+@app.get("/health/images")
+def health_images(refresh: bool = False, test: bool = False):
+    """Which Imagen model/region works for this project (and, with ?test=1, one real image)."""
+    st = images.imagen_status(force=refresh)
+    out = {"providers": images.PROVIDERS, "models_tried_in_order": images.IMAGEN_MODELS,
+           "locations": images.IMAGEN_LOCATIONS, "pexels_key": bool(images.PEXELS_KEY), **st}
+    if test:
+        r = images.scene_images([{"image_prompt": "a quiet mountain lake at sunrise", "image_query": "mountain lake sunrise",
+                                  "on_screen_text": "test"}], "test")[0]
+        out["test"] = {"source": r["source"], "credit": r["credit"], "tried": r["tried"]}
+    return out
 
 
 class ScenarioRequest(BaseModel):

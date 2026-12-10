@@ -91,6 +91,13 @@
   .shint { font-size:11px; color:var(--muted); margin-top:3px; } .shint.bad { color:var(--warn); }
   .three { display:grid; grid-template-columns: 1fr 110px 150px; gap:10px; } @media (max-width:640px){ .three { grid-template-columns:1fr 1fr; } }
   .save { font-size:13px; } .save.ok { color:var(--good); } .save.dirty { color:var(--warn); }
+  .savebar { position:sticky; bottom:12px; z-index:5; display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin-top:14px; padding:14px 16px; border-radius:14px; border:2px solid var(--line); background:#101018; box-shadow:0 10px 30px rgba(0,0,0,.45); }
+  .savebar.dirty { border-color:var(--warn); background:#1e1708; }
+  .savebar.clean { border-color:rgba(61,220,151,.5); }
+  .savemsg { flex:1; min-width:220px; display:flex; flex-direction:column; gap:2px; font-size:14px; }
+  .savemsg span { font-size:12px; color:var(--muted); }
+  .savebar.dirty .savemsg b { color:#ffd59a; } .savebar.clean .savemsg b { color:var(--good); }
+  button.big { font-size:16px; padding:14px 26px; }
   .revise { background:#0d0d14; border:1px dashed #3a3a4c; border-radius:12px; padding:14px; margin-top:14px; }
   /* render */
   .switch { display:flex; align-items:center; gap:10px; background:#0d0d14; border:1px solid var(--line); border-radius:12px; padding:12px 14px; cursor:pointer; user-select:none; }
@@ -343,11 +350,14 @@ function drawEditor(){
       <div><div class="status">Total length</div><div class="dur ${tot>=30&&tot<=45?"ok":"bad"}" id="durv">${tot.toFixed(1)}s</div></div>
       <div><div class="status">Scenes</div><div class="dur">${sc.scenes.length}</div></div>
       <div style="flex:1;min-width:200px"><label class="f" style="margin-top:0">Video title</label><input type="text" data-k="title" value="${esc(sc.title)}"></div>
-      <div class="save ${S.dirty?"dirty":"ok"}" id="savest">${S.dirty?"● Unsaved edits":"✓ Validated"}</div>
+      <div class="save ${S.dirty?"dirty":"ok"}" id="savest">${S.dirty?"● Unsaved edits":"✓ Saved"}</div>
     </div>
     <div id="scenes"></div>
-    <div class="row"><button id="addsc" ${sc.scenes.length>=8?"disabled":""}>＋ Add scene</button>
-      <button id="savebtn">Check & save edits</button><span class="status">Lengths outside 30 to 45s are re-balanced automatically.</span></div>
+    <div class="row"><button id="addsc" ${sc.scenes.length>=8?"disabled":""}>＋ Add scene</button></div>
+    <div class="savebar ${S.dirty?"dirty":"clean"}" id="savebar">
+      <div class="savemsg" id="savemsg"></div>
+      <button class="primary big" id="savebtn"></button>
+    </div>
     <div class="err" id="err3"></div>
     <div class="revise">
       <label class="f" style="margin-top:0">Ask the AI to revise</label>
@@ -405,17 +415,28 @@ function drawEditor(){
     S.script.scenes.push({on_screen_text:"New scene", narration:"Write the voice-over for this scene here.", duration_s:5, mood:last?.mood||"epic", image_prompt:"", image_query:""});
     S.dirty = true; drawEditor(); };
   $("savebtn").onclick = () => saveEdits().catch(()=>{});
+  paintSave();
   $("revbtn").onclick = revise;
   document.querySelectorAll(".qs").forEach(b => b.onclick = () => { $("sugg").value = b.textContent; });
 }
-function markDirty(){ S.dirty = true; const s=$("savest"); if (s){ s.className="save dirty"; s.textContent="● Unsaved edits"; } }
+function markDirty(){ S.dirty = true; S.justSaved = false; const s=$("savest"); if (s){ s.className="save dirty"; s.textContent="● Unsaved edits"; } paintSave(); }
+function paintSave(){
+  const bar = $("savebar"); if (!bar) return;
+  bar.className = "savebar " + (S.dirty ? "dirty" : "clean");
+  $("savemsg").innerHTML = S.dirty
+    ? `<b>You have unsaved changes.</b><span>Save them so they are checked and used in your video. Scene lengths are re-balanced to 30 to 45 seconds if needed.</span>`
+    : (S.justSaved ? `<b>✓ Saved! Your edits passed all checks.</b><span>They will be used when you render in step 4.</span>`
+                   : `<b>✓ Script checked and ready.</b><span>Edit anything above, then save your changes here.</span>`);
+  $("savebtn").disabled = !S.dirty;
+  $("savebtn").textContent = S.dirty ? "💾 Save my edits" : "✓ Saved";
+}
 
 async function saveEdits(){
   $("err3").textContent = "";
   try {
     const {r, secs} = await api("/api/script/edit", {story:S.story, scenario:S.scenario, approval_token:S.scenario.approval_token, script:S.script});
     const d = await r.json(); logEv(`<b>Edits saved</b> · schema + guardrails passed · new approval token`);
-    setScript(d.script, d.script_token); return true;
+    setScript(d.script, d.script_token); S.justSaved = true; paintSave(); return true;
   } catch(e){ showErr("err3", e); throw e; }
 }
 async function revise(){

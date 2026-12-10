@@ -1,18 +1,22 @@
 """Scene image tool, optional and fail-safe.
 
 For each scene, in parallel, try in order:
-  1. Imagen on Vertex AI (same default credentials as Gemini), 9:16, adults only, no text
+  1. Imagen on Vertex AI via google-genai (same default credentials as Gemini), 9:16, adults only, no text.
+     Tries several model IDs and regions and caches the first one the project can use.
   2. Pexels stock photo, only if PEXELS_API_KEY is set (free key from pexels.com/api)
   3. Openverse (openverse.org), CC-licensed photos, needs no key; the credit is drawn on the frame
-  4. None -> the renderer keeps its gradient slide
+  4. Wikimedia Commons, free-licensed photos, needs no key
+  5. None -> the renderer keeps its gradient slide
 
 Each scene has a hard time budget, and the whole batch has a deadline, so a slow or broken
 provider can never stall a render. Every result records where its image came from.
 """
 
 import io
+import re
 import logging
 import os
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, wait
 
@@ -22,42 +26,118 @@ from PIL import Image
 import guardrails
 
 log = logging.getLogger("images")
-IMAGEN_MODEL = os.environ.get("IMAGEN_MODEL", "imagen-4.0-fast-generate-001")
-IMAGEN_LOCATION = os.environ.get("IMAGEN_LOCATION", "us-central1")
+# Imagen model IDs differ by project and region, so try a list and remember the first that works.
+IMAGEN_MODELS = [m.strip() for m in os.environ.get(
+    "IMAGEN_MODELS",
+    os.environ.get("IMAGEN_MODEL", "") + ",imagen-4.0-fast-generate-001,imagen-4.0-generate-001,"
+    "imagen-3.0-fast-generate-001,imagen-3.0-generate-002,imagen-3.0-generate-001").split(",") if m.strip()]
+IMAGEN_MODEL = IMAGEN_MODELS[0]  # shown in /healthz
+IMAGEN_LOCATIONS = [l.strip() for l in os.environ.get("IMAGEN_LOCATION", "us-central1,global").split(",") if l.strip()]
 PEXELS_KEY = os.environ.get("PEXELS_API_KEY", "")
-PROVIDERS = [p.strip() for p in os.environ.get("IMAGE_PROVIDERS", "imagen,pexels,openverse").split(",") if p.strip()]
-PER_SCENE_S = 25
-BATCH_DEADLINE_S = 45
+PROVIDERS = [p.strip() for p in os.environ.get("IMAGE_PROVIDERS", "imagen,pexels,openverse,wikimedia").split(",") if p.strip()]
+PER_SCENE_S = 30
+BATCH_DEADLINE_S = 50
 UA = {"User-Agent": "whatif-story-shorts/0.1 (class project)"}
 
-_imagen_model = None
+_lock = threading.Lock()
+_imagen = {"client": None, "model": None, "location": None, "error": None, "tried": []}
 
 
-def _imagen(prompt: str, query: str):
-    global _imagen_model
-    if _imagen_model is None:
-        import vertexai
-        from vertexai.preview.vision_models import ImageGenerationModel
+def _project():
+    p = os.environ.get("GOOGLE_CLOUD_PROJECT") or os.environ.get("VERTEXAI_PROJECT")
+    if p:
+        return p
+    try:
+        import google.auth
 
-        vertexai.init(location=IMAGEN_LOCATION)  # project from default credentials
-        _imagen_model = ImageGenerationModel.from_pretrained(IMAGEN_MODEL)
-    resp = _imagen_model.generate_images(
-        prompt=prompt,
-        negative_prompt="text, letters, captions, watermark, logo, celebrity, famous person",
-        number_of_images=1,
-        aspect_ratio="9:16",
-        safety_filter_level="block_some",
-        person_generation="allow_adult",
-    )
-    imgs = list(resp.images) if hasattr(resp, "images") else list(resp)
+        return google.auth.default()[1]
+    except Exception:
+        return None
+
+
+def _status() -> dict:
+    return {k: _imagen[k] for k in ("model", "location", "error", "tried")}
+
+
+def imagen_status(force: bool = False) -> dict:
+    """Find a working (model, location) once and cache it. Never raises."""
+    with _lock:
+        fresh_error = _imagen["error"] and time.time() - _imagen.get("at", 0) < 300
+        if (_imagen["model"] or fresh_error) and not force:
+            return _status()
+        _imagen["at"] = time.time()
+        _imagen.update(client=None, model=None, location=None, error=None, tried=[])
+        try:
+            from google import genai
+        except Exception as e:
+            _imagen["error"] = f"google-genai not installed: {e}"
+            return _status()
+        project = _project()
+        for loc in IMAGEN_LOCATIONS:
+            try:
+                client = genai.Client(vertexai=True, project=project, location=loc)
+            except Exception as e:
+                _imagen["tried"].append(f"{loc}: client {type(e).__name__}: {str(e)[:120]}")
+                continue
+            for model in IMAGEN_MODELS:
+                try:
+                    client.models.get(model=model)
+                    _imagen.update(client=client, model=model, location=loc)
+                    return _status()
+                except Exception as e:
+                    msg = f"{type(e).__name__}: {str(e)[:120]}"
+                    _imagen["tried"].append(f"{model}@{loc}: {msg}")
+                    if "404" not in msg and "NOT_FOUND" not in msg and "not found" not in msg.lower():
+                        # Lookup refused for another reason (e.g. permissions); let generation decide.
+                        _imagen.update(client=client, model=model, location=loc)
+                        return _status()
+        _imagen["error"] = (f"No Imagen model available in project {project!r}. Enable the Vertex AI API, accept "
+                            "Imagen terms in Vertex AI Studio if asked, or set IMAGEN_MODELS / IMAGEN_LOCATION.")
+        return _status()
+
+
+def _imagen_gen(prompt: str, query: str):
+    st = imagen_status()
+    if not st["model"]:
+        raise RuntimeError(st["error"])
+    from google.genai import types
+
+    cfg = dict(number_of_images=1, aspect_ratio="9:16", person_generation="ALLOW_ADULT",
+               negative_prompt="text, letters, captions, watermark, logo, celebrity, famous person")
+    try:
+        resp = _imagen["client"].models.generate_images(model=st["model"], prompt=prompt, config=types.GenerateImagesConfig(**cfg))
+    except Exception as e:
+        if "negative" not in str(e).lower():
+            raise
+        cfg.pop("negative_prompt")  # newer Imagen versions reject negative_prompt
+        resp = _imagen["client"].models.generate_images(model=st["model"], prompt=prompt, config=types.GenerateImagesConfig(**cfg))
+    imgs = [g for g in (resp.generated_images or []) if g.image and g.image.image_bytes]
     if not imgs:
         raise RuntimeError("Imagen returned no image (likely safety-filtered)")
-    return Image.open(io.BytesIO(imgs[0]._image_bytes)), ""
+    return Image.open(io.BytesIO(imgs[0].image.image_bytes)), ""
+
+
+TIMEOUT = httpx.Timeout(12.0, connect=5.0)
+
+
+def _get(url: str, **kw) -> httpx.Response:
+    """GET with one quick retry on timeouts and 5xx (free APIs are flaky)."""
+    last = None
+    for _ in range(2):
+        try:
+            r = httpx.get(url, timeout=TIMEOUT, follow_redirects=True, **kw)
+            if r.status_code < 500:
+                r.raise_for_status()
+                return r
+            last = RuntimeError(f"HTTP {r.status_code} from {url}")
+        except (httpx.TimeoutException, httpx.TransportError) as e:
+            last = e
+        time.sleep(0.5)
+    raise last
 
 
 def _fetch(url: str) -> Image.Image:
-    r = httpx.get(url, headers=UA, timeout=10, follow_redirects=True)
-    r.raise_for_status()
+    r = _get(url, headers=UA)
     return Image.open(io.BytesIO(r.content))
 
 
@@ -75,9 +155,8 @@ def _pexels(prompt: str, query: str):
 
 
 def _openverse(prompt: str, query: str):
-    r = httpx.get("https://api.openverse.org/v1/images/",
-                  params={"q": query, "page_size": 5, "license_type": "commercial", "mature": "false"}, headers=UA, timeout=8)
-    r.raise_for_status()
+    r = _get("https://api.openverse.org/v1/images/",
+             params={"q": query, "page_size": 5, "license_type": "commercial", "mature": "false"}, headers=UA)
     results = [x for x in (r.json().get("results") or []) if x.get("url")]
     if not results:
         raise RuntimeError(f"no Openverse results for {query!r}")
@@ -88,7 +167,23 @@ def _openverse(prompt: str, query: str):
     return _fetch(x["url"]), f"Photo: {(x.get('creator') or 'unknown')[:30]} / {lic} via Openverse"
 
 
-FUNCS = {"imagen": _imagen, "pexels": _pexels, "openverse": _openverse}
+def _wikimedia(prompt: str, query: str):
+    """Wikimedia Commons: free-licensed photos, no key needed."""
+    r = _get("https://commons.wikimedia.org/w/api.php", headers=UA, params={
+        "action": "query", "format": "json", "generator": "search", "gsrnamespace": 6, "gsrlimit": 6,
+        "gsrsearch": f"{query} filetype:bitmap", "prop": "imageinfo", "iiprop": "url|extmetadata|size", "iiurlwidth": 1080})
+    pages = [p for p in ((r.json().get("query") or {}).get("pages") or {}).values() if p.get("imageinfo")]
+    if not pages:
+        raise RuntimeError(f"no Wikimedia results for {query!r}")
+    pages.sort(key=lambda p: -((p["imageinfo"][0].get("height") or 1) / (p["imageinfo"][0].get("width") or 1)))
+    info = pages[0]["imageinfo"][0]
+    meta = info.get("extmetadata") or {}
+    artist = re.sub(r"<[^>]+>", "", (meta.get("Artist") or {}).get("value", "unknown"))[:30]
+    lic = (meta.get("LicenseShortName") or {}).get("value", "free license")
+    return _fetch(info.get("thumburl") or info["url"]), f"Photo: {artist} / {lic} via Wikimedia Commons"
+
+
+FUNCS = {"imagen": _imagen_gen, "pexels": _pexels, "openverse": _openverse, "wikimedia": _wikimedia}
 
 
 def _one(scene: dict, story: str) -> dict:
@@ -98,6 +193,8 @@ def _one(scene: dict, story: str) -> dict:
     for name in PROVIDERS:
         if name not in FUNCS or time.time() - t0 > PER_SCENE_S:
             continue
+        if name == "pexels" and not PEXELS_KEY:
+            continue  # optional source: skip silently without a key
         try:
             img, credit = FUNCS[name](prompt, query)
             img = img.convert("RGB")

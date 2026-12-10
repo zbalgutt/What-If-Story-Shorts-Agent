@@ -171,7 +171,7 @@ def test_images_fall_back_to_gradient(monkeypatch, step1):
     assert r.status_code == 200
     info = r.json()
     assert {p["source"] for p in info["images"]} == {"gradient"}
-    assert all(len(p["tried"]) == 3 for p in info["images"])
+    assert all(len(p["tried"]) >= 2 for p in info["images"])  # pexels is skipped without a key
 
 
 def test_images_used_when_provider_works(monkeypatch, step1):
@@ -306,3 +306,45 @@ def test_speculative_question_is_labeled():
     # answer_type is signed: relabeling an imagined answer as canon breaks approval.
     bad = client.post("/api/script", json={"story": d["story"], "scenario": dict(s, answer_type="canon"), "approval_token": s["approval_token"], "approved": True})
     assert bad.status_code == 403
+
+
+def test_imagen_discovery_falls_back_across_models(monkeypatch):
+    import sys
+    import types as pytypes
+
+    import images
+
+    class Models:
+        def get(self, model):
+            if model != "imagen-3.0-generate-002":
+                raise RuntimeError(f"404 NOT_FOUND publishers/google/models/{model}")
+            return {"name": model}
+
+    class Client:
+        def __init__(self, **kw):
+            self.loc = kw.get("location")
+            self.models = Models()
+
+    fake_genai = pytypes.SimpleNamespace(Client=Client)
+    monkeypatch.setitem(sys.modules, "google.genai", fake_genai)
+    import google
+
+    monkeypatch.setattr(google, "genai", fake_genai, raising=False)
+    monkeypatch.setattr(images, "_project", lambda: "proj")
+    st = images.imagen_status(force=True)
+    assert st["model"] == "imagen-3.0-generate-002" and st["location"] == "us-central1"
+    assert any("imagen-4.0-fast-generate-001" in t for t in st["tried"])
+    images._imagen.update(client=None, model=None, location=None, error=None, tried=[])
+
+
+def test_pexels_skipped_without_key(monkeypatch):
+    import images
+
+    monkeypatch.setattr(images, "PEXELS_KEY", "")
+    monkeypatch.setattr(images, "FUNCS", {"imagen": lambda *a: (_ for _ in ()).throw(RuntimeError("404")),
+                                          "pexels": lambda *a: (_ for _ in ()).throw(AssertionError("should skip")),
+                                          "openverse": lambda *a: (_ for _ in ()).throw(RuntimeError("timeout")),
+                                          "wikimedia": lambda *a: (__import__("PIL.Image").Image.new("RGB", (400, 700)), "Photo: X / CC0 via Wikimedia Commons")})
+    monkeypatch.setattr(images, "PROVIDERS", ["imagen", "pexels", "openverse", "wikimedia"])
+    r = images.scene_images([{"image_prompt": "a lake", "image_query": "lake"}], "x")[0]
+    assert r["source"] == "wikimedia" and not any("pexels" in t for t in r["tried"])
