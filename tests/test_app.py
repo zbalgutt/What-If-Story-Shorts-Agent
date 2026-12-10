@@ -171,7 +171,7 @@ def test_images_fall_back_to_gradient(monkeypatch, step1):
     assert r.status_code == 200
     info = r.json()
     assert {p["source"] for p in info["images"]} == {"gradient"}
-    assert all(len(p["tried"]) >= 2 for p in info["images"])  # pexels is skipped without a key
+    assert all("tried" not in p for p in info["images"])  # provider errors stay in the server log
 
 
 def test_images_used_when_provider_works(monkeypatch, step1):
@@ -372,7 +372,7 @@ def test_mix_plan_gives_two_ai_two_stock_one_gradient(monkeypatch, step1):
     info = r.json()
     srcs = [p["source"] for p in info["images"]]
     assert srcs[:2] == ["imagen", "imagen"] and srcs[2:4] == ["openverse", "openverse"] and srcs[-1] == "gradient"
-    assert [p["planned"] for p in info["images"]][-1] == "gradient" and info["image_plan"] == "mix"
+    assert info["image_plan"] == "mix"
 
 
 def test_mix_plan_stock_scenes_fall_back_to_gradient(monkeypatch):
@@ -424,26 +424,41 @@ def test_wikimedia_user_agent_is_descriptive():
     assert ua.startswith("WhatIfStoryShorts/") and "https://" in ua
 
 
-def test_gemini_retries_429_then_softens_prompt(monkeypatch):
+def test_gemini_backoff_switches_model_and_softens(monkeypatch):
+    import io
+
     import images
     from PIL import Image
 
     monkeypatch.setattr(images, "ai_status", lambda kind="imagen", force=False: {"model": "gemini-2.5-flash-image", "location": "global", "error": None, "tried": []})
-    monkeypatch.setattr(images.time, "sleep", lambda s: None)
-    seen = []
+    monkeypatch.setitem(images._ai["gemini"], "model", "gemini-2.5-flash-image")
+    monkeypatch.setitem(images._ai["gemini"], "location", "global")
+    monkeypatch.setattr(images, "GEMINI_IMAGE_MODELS", ["gemini-2.5-flash-image", "gemini-3-pro-image-preview"])
+    monkeypatch.setattr(images, "GEMINI_IMAGE_LOCATIONS", ["global"])
+    monkeypatch.setattr(images, "_cooldown", {})
+    monkeypatch.setattr(images, "_cache", images.OrderedDict())
+    sleeps = []
+    monkeypatch.setattr(images.time, "sleep", lambda s: sleeps.append(s))
+    buf = io.BytesIO(); Image.new("RGB", (576, 1024)).save(buf, "PNG"); png = buf.getvalue()
+    calls = []
 
-    def once(prompt):
-        seen.append(prompt)
-        if len(seen) == 1:
-            raise RuntimeError("429 RESOURCE_EXHAUSTED")
-        if len(seen) == 2:
-            return None  # "no image" -> softened retry
-        return Image.new("RGB", (576, 1024))
+    def once(prompt, model, loc):
+        calls.append((prompt[:20], model))
+        if model == "gemini-2.5-flash-image":
+            raise RuntimeError("429 RESOURCE_EXHAUSTED")  # quota gone on the first model
+        if not prompt.startswith("Illustrated"):
+            return None  # safety block on the original prompt
+        return png
 
     monkeypatch.setattr(images, "_gemini_once", once)
-    img, _ = images._gemini_gen("a young archer draws her bow in the arena, original character design, no text", [])
-    assert img is not None and len(seen) == 3
-    assert seen[2].startswith("Illustrated cinematic digital painting") and "bow" not in seen[2] and "arena" not in seen[2]
+    prompt = "a young archer draws her bow in the arena, original character design, no text"
+    img, _ = images._gemini_gen(prompt, [])
+    assert img is not None
+    assert [s for s in sleeps if s][:3] == [4, 8, 16]  # exponential backoff on the rate-limited model
+    assert ("gemini-2.5-flash-image", "global") in images._cooldown  # then it rests that model
+    assert calls[-1][1] == "gemini-3-pro-image-preview" and calls[-1][0].startswith("Illustrated")
+    # Same prompt again comes from the cache: no new model calls.
+    n = len(calls); images._gemini_gen(prompt, []); assert len(calls) == n
 
 
 def test_default_render_uses_best_available(monkeypatch, step1):

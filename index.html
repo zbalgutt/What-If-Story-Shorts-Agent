@@ -470,17 +470,7 @@ $("render").onclick = async () => {
     $("thumbs").innerHTML = d.thumbs.map((t,i)=>{ const p = sources[i] || {}; const src = p.source || (imgs?"gradient":"slide");
       const cls = (src==="imagen"||src==="gemini")?"g":(src==="gradient"?"w":"p");
       return `<div class="th"><img src="data:image/jpeg;base64,${t}" alt="Scene ${i+1}"><span class="badge ${cls}">${esc(label(src))}</span></div>`; }).join("");
-    if (!imgs) $("imgBanner").innerHTML = `<div class="banner warn">Images were off for this render. Turn on "Use images" and render again to add pictures.</div>`;
-    else {
-      // A scene "fell back" if it did not get an AI image.
-      const isAI = x => x==="imagen" || x==="gemini";
-      const missed = sources.filter(s => !isAI(s.source));
-      const counts = {ai:0, stock:0, gradient:0}; sources.forEach(s => counts[isAI(s.source)?"ai":(s.source==="gradient"?"gradient":"stock")]++);
-      const summary = `${counts.ai} AI image${counts.ai===1?"":"s"}, ${counts.stock} stock photo${counts.stock===1?"":"s"}, ${counts.gradient} gradient`;
-      const why = [...new Set(missed.flatMap(s=>s.tried||[]))].slice(0,4).map(esc).join("<br>");
-      $("imgBanner").innerHTML = !missed.length ? `<div class="banner ok">This video has ${summary}.</div>`
-        : `<div class="banner warn">This video has ${summary}. ${missed.length} scene${missed.length===1?"":"s"} could not get an AI image and used the next source instead.${why?`<br><small>${why}</small>`:""}</div>`;
-    }
+    $("imgBanner").innerHTML = imgs ? "" : `<div class="status">Images were off for this video.</div>`;
     $("rinfo").textContent = `${d.duration_s}s · ${d.frames} caption frames · voice: ${(d.tts_providers||[]).join(", ")} · rendered in ${d.render_s}s · ${(d.bytes/1e6).toFixed(1)} MB`;
     const sc = S.script;
     $("kit").innerHTML = `<div><b>YouTube title</b>${esc(sc.youtube_title||sc.title)}</div><div><b>Description</b>${esc(sc.youtube_description||"")}</div><div><b>Hashtags</b>${esc((sc.hashtags||[]).join(" "))}</div><button class="sm" id="copykit">Copy all</button>`;

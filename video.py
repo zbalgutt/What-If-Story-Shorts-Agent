@@ -255,6 +255,9 @@ def render(script: dict, story: str, out_path: str | None = None, use_images: bo
         except Exception as e:
             log.warning("images skipped: %s", e)
     img_pool.shutdown(wait=False)
+    for i, p in enumerate(pics):
+        if p and p.get("tried"):  # provider errors go to the server log only, never to the page
+            log.info("scene %d image: %s after %s", i + 1, p["source"], " | ".join(p["tried"]))
     t_img = time.time() - t0
 
     all_frames, audio, total, thumbs = [], bytearray(), 0.0, []
@@ -292,7 +295,7 @@ def render(script: dict, story: str, out_path: str | None = None, use_images: bo
         "tts_providers": sorted({v["provider"] for v in voices}),
         "render_s": round(time.time() - t0, 1),
         "tts_s": round(t_tts, 1),
-        "images": [{"scene": i + 1, "planned": p.get("planned", "best"), "source": p["source"], "credit": p["credit"], "tried": p["tried"]} for i, p in enumerate(pics) if p] if use_images else "off",
+        "images": [{"scene": i + 1, "source": p["source"], "credit": p["credit"]} for i, p in enumerate(pics) if p] if use_images else "off",
         "images_s": round(t_img, 1) if use_images else 0,
         "image_plan": image_plan if use_images else "off",
         "thumbs": thumbs,

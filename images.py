@@ -18,9 +18,9 @@ import io
 import re
 import logging
 import os
-import random
 import threading
 import time
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor, wait
 
 import httpx
@@ -39,8 +39,8 @@ IMAGEN_LOCATIONS = [l.strip() for l in os.environ.get("IMAGEN_LOCATION", "us-cen
 PEXELS_KEY = os.environ.get("PEXELS_API_KEY", "")
 PROVIDERS = [p.strip() for p in os.environ.get("IMAGE_PROVIDERS", "gemini,imagen,pexels,openverse,wikimedia").split(",") if p.strip()]
 AI_SOURCES = {"imagen", "gemini"}
-PER_SCENE_S = 45
-BATCH_DEADLINE_S = 75
+PER_SCENE_S = 150
+BATCH_DEADLINE_S = 150  # whole image step; keeps renders under ~3 minutes
 # Wikimedia requires a descriptive User-Agent with a way to reach the operator, or it answers 403.
 APP_URL = os.environ.get("APP_URL", "https://what-if-story-shorts-agent-git-707559739793.us-east1.run.app")
 UA = {"User-Agent": f"WhatIfStoryShorts/1.7 ({APP_URL}; student class project)",
@@ -142,7 +142,43 @@ def _imagen_gen(prompt: str, queries):
     return Image.open(io.BytesIO(imgs[0].image.image_bytes)), ""
 
 
-_gemini_slots = threading.Semaphore(int(os.environ.get("GEMINI_IMAGE_CONCURRENCY", "2")))  # avoid 429 bursts
+# Gemini image quota on a student project is tiny (429 RESOURCE_EXHAUSTED), and quotas are per model and
+# region. So: one request at a time, exponential backoff that honors Retry-After, switch to another
+# model/region on 429, a shared time budget so a render never stalls, and a cache of finished images.
+_gemini_slots = threading.Semaphore(int(os.environ.get("GEMINI_IMAGE_CONCURRENCY", "1")))
+AI_BUDGET_S = float(os.environ.get("AI_IMAGE_BUDGET_S", "100"))  # total AI image time per render
+BACKOFF_S = (4, 8, 16)
+_cooldown: dict[tuple[str, str], float] = {}  # (model, location) -> time it may be tried again
+_clients: dict[str, object] = {}
+_cache: "OrderedDict[str, bytes]" = OrderedDict()
+_budget = threading.local()
+
+
+def _client(loc: str):
+    if loc not in _clients:
+        from google import genai
+
+        _clients[loc] = genai.Client(vertexai=True, project=_project(), location=loc)
+    return _clients[loc]
+
+
+def _combos() -> list[tuple[str, str]]:
+    """The discovered model/region first, then every other model x region as 429 fallbacks."""
+    st = _ai["gemini"]
+    first = [(st["model"], st["location"])] if st["model"] else []
+    rest = [(m, l) for l in GEMINI_IMAGE_LOCATIONS for m in GEMINI_IMAGE_MODELS if (m, l) not in first]
+    return first + rest
+
+
+def _retry_after(e: Exception) -> float | None:
+    m = re.search(r"retry[- ]after[^0-9]{0,10}(\d+(\.\d+)?)", str(e), re.I) or re.search(r"retryDelay['\"]?:\s*['\"]?(\d+)", str(e))
+    return float(m.group(1)) if m else None
+
+
+def _deadline() -> float:
+    return getattr(_budget, "until", time.time() + AI_BUDGET_S)
+
+
 SOFTEN = re.compile(r"\b(blood\w*|kill\w*|dead|death|dying|corpse\w*|weapon\w*|sword\w*|gun\w*|bow|arrow\w*|fight\w*|"
                     r"battle\w*|war|violen\w*|attack\w*|wound\w*|knife|knives|murder\w*|tribute\w*|arena|child\w*|kid\w*|teen\w*|girl|boy)\b", re.I)
 
@@ -154,60 +190,89 @@ def soften_prompt(prompt: str) -> str:
     return f"Illustrated cinematic digital painting of a calm, atmospheric scene: {core or 'a dramatic landscape'}. Wide shot, soft light, no people in close-up, no text"
 
 
-def _gemini_once(prompt: str):
+def _gemini_once(prompt: str, model: str, loc: str):
     from google.genai import types
 
-    st = _ai["gemini"]
+    client = _client(loc)
     text = (prompt + ". Vertical 9:16 portrait composition. No text, letters or logos. "
             "Do not depict any real or famous person.")
     try:
         cfg = types.GenerateContentConfig(response_modalities=["IMAGE"], image_config=types.ImageConfig(aspect_ratio="9:16"))
-        resp = st["client"].models.generate_content(model=st["model"], contents=text, config=cfg)
+        resp = client.models.generate_content(model=model, contents=text, config=cfg)
     except Exception as e:
         if "aspect" not in str(e).lower() and "image_config" not in str(e).lower():
             raise
         cfg = types.GenerateContentConfig(response_modalities=["TEXT", "IMAGE"])
-        resp = st["client"].models.generate_content(model=st["model"], contents=text, config=cfg)
+        resp = client.models.generate_content(model=model, contents=text, config=cfg)
     for cand in resp.candidates or []:
         for part in (cand.content.parts if cand.content else []) or []:
             if getattr(part, "inline_data", None) and part.inline_data.data:
-                return Image.open(io.BytesIO(part.inline_data.data))
+                return part.inline_data.data
     return None
 
 
 def _gemini_gen(prompt: str, queries):
-    """Gemini image with backoff on 429 (rate limit) and one softened retry on 'no image'."""
+    """Gemini image, sequential, with backoff, model/region switching, a softened retry and a cache."""
+    if prompt in _cache:
+        _cache.move_to_end(prompt)
+        return Image.open(io.BytesIO(_cache[prompt])), ""
     st = ai_status("gemini")
     if not st["model"]:
         raise RuntimeError(st["error"])
-    prompts, notes = [prompt, soften_prompt(prompt)], []
-    for i, p in enumerate(prompts):
-        for attempt in range(3):
-            try:
-                with _gemini_slots:
-                    img = _gemini_once(p)
-                if img is not None:
-                    return img, ""
-                notes.append("no image" + (" (softened prompt)" if i else ""))
-                break  # try the softened prompt next
-            except Exception as e:
-                if "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e):
-                    notes.append("429 rate limit")
-                    time.sleep(2 * (attempt + 1) + random.random())
-                    continue
-                raise
-    raise RuntimeError("Gemini returned no image after retries: " + ", ".join(notes))
+    until = _deadline()
+    notes = []
+    for p in (prompt, soften_prompt(prompt)):
+        soft_failed = False
+        for model, loc in _combos():
+            if soft_failed:
+                break
+            if _cooldown.get((model, loc), 0) > time.time():
+                continue
+            for delay in (0,) + BACKOFF_S:
+                if time.time() + delay > until:
+                    raise RuntimeError("AI image time budget used up: " + ", ".join(notes[-4:]))
+                time.sleep(delay)
+                if not _gemini_slots.acquire(timeout=max(0.1, until - time.time())):
+                    raise RuntimeError("AI image time budget used up waiting for a slot")
+                try:
+                    data = _gemini_once(p, model, loc)
+                except Exception as e:
+                    msg = str(e)
+                    if "429" in msg or "RESOURCE_EXHAUSTED" in msg:
+                        notes.append(f"429 {model}@{loc}")
+                        ra = _retry_after(e)
+                        if ra and ra > BACKOFF_S[-1]:
+                            break  # long wait asked: switch model/region instead
+                        continue
+                    if "404" in msg or "NOT_FOUND" in msg:
+                        notes.append(f"404 {model}@{loc}")
+                        _cooldown[(model, loc)] = time.time() + 3600
+                        break
+                    raise
+                finally:
+                    _gemini_slots.release()
+                if data:
+                    _cache[prompt] = data
+                    while len(_cache) > 48:
+                        _cache.popitem(last=False)
+                    return Image.open(io.BytesIO(data)), ""
+                notes.append(f"no image {model}@{loc}")
+                soft_failed = True  # safety block: soften the prompt rather than switching model
+                break
+            else:
+                _cooldown[(model, loc)] = time.time() + 60  # rate-limited on every retry: rest this one
+    raise RuntimeError("Gemini returned no image: " + ", ".join(notes[-6:]))
 
 
-TIMEOUT = httpx.Timeout(25.0, connect=8.0)  # Openverse can be slow
+TIMEOUT = httpx.Timeout(15.0, connect=6.0)
 
 
-def _get(url: str, **kw) -> httpx.Response:
-    """GET with one quick retry on timeouts and 5xx (free APIs are flaky)."""
+def _get(url: str, timeout=None, tries: int = 2, **kw) -> httpx.Response:
+    """GET with a quick retry on timeouts and 5xx (free APIs are flaky)."""
     last = None
-    for _ in range(2):
+    for _ in range(tries):
         try:
-            r = httpx.get(url, timeout=TIMEOUT, follow_redirects=True, **kw)
+            r = httpx.get(url, timeout=timeout or TIMEOUT, follow_redirects=True, **kw)
             if r.status_code < 500:
                 r.raise_for_status()
                 return r
@@ -275,7 +340,8 @@ def _openverse(prompt: str, queries):
 
 
 def _openverse_one(query: str):
-    r = _get("https://api.openverse.org/v1/images/",
+    # Openverse is often slow or 504s: one short attempt, then Wikimedia takes over.
+    r = _get("https://api.openverse.org/v1/images/", timeout=httpx.Timeout(8.0, connect=4.0), tries=1,
              params={"q": query, "page_size": 5, "license_type": "commercial", "mature": "false"}, headers=UA)
     results = [x for x in (r.json().get("results") or []) if x.get("url")]
     if not results:
@@ -355,11 +421,17 @@ def _one(scene: dict, story: str, kind: str = "best") -> dict:
 
 
 def scene_images(scenes: list[dict], story: str, plan: str = "best") -> list[dict]:
-    ai_status("gemini"), ai_status("imagen")  # discover once up front, not once per scene thread
     """One result per scene, never raises; anything past the deadline becomes a gradient."""
+    ai_status("gemini"), ai_status("imagen")  # discover once up front, not once per scene thread
     kinds = plan_sources(len(scenes), plan)
+    until = time.time() + AI_BUDGET_S
+
+    def run(s, k):
+        _budget.until = until  # all scenes in this render share one AI image time budget
+        return _one(s, story, k)
+
     pool = ThreadPoolExecutor(max_workers=min(6, len(scenes)))
-    futs = [pool.submit(_one, s, story, k) for s, k in zip(scenes, kinds)]
+    futs = [pool.submit(run, s, k) for s, k in zip(scenes, kinds)]
     wait(futs, timeout=BATCH_DEADLINE_S)
     out = []
     for f in futs:

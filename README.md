@@ -50,7 +50,7 @@ Each task takes about 2 to 3 minutes. Rendering a video takes about 30 to 90 sec
 4. Click **Approve & write script** on the critic's pick.
 5. **You should see** step 3: 5 to 7 editable scene cards (on-screen text, seconds, mood, narration, image prompt), a total length between 30 and 45 seconds, and a green "Script checked and ready" bar.
 6. In step 4, leave **Use images** on and click **Render video**.
-7. **You should see** a 30 to 45 second vertical video in a phone frame, with narration and captions where the spoken word is highlighted in yellow. Under it, a thumbnail for each scene is labeled with its image source: **AI image** (Gemini or Imagen), **stock** (Openverse or Wikimedia Commons, with the photo credit drawn on the frame) or **gradient**. Each scene tries an AI image first, then a free stock photo, then a gradient, so the video always renders. A banner sums up the sources and explains any fallback.
+7. **You should see** a 30 to 45 second vertical video in a phone frame, with narration and captions where the spoken word is highlighted in yellow. Under it, a thumbnail for each scene is labeled with its image source: **AI image** (Gemini or Imagen), **stock** (Openverse or Wikimedia Commons, with the photo credit drawn on the frame) or **gradient**. Each scene tries an AI image first, then a free stock photo, then a gradient, so the video always renders.
 8. Click **Download MP4** and **Download Word script (.docx)**. **You should see** the video file, and a Word document with the scenario, the critic's scores, each scene with its thumbnail and image source, the full narration, and a suggested YouTube title, description and hashtags.
 
 ### Task 2: Ask anything (explainer mode, plus guardrails)
