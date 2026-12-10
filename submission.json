@@ -1,4 +1,6 @@
 {
-  "deploy_url": "https://REPLACE-WITH-YOUR-CLOUD-RUN-URL.run.app",
-  "authors": ["zb2362"]
+  "deploy_url": "https://what-if-story-shorts-agent-git-707559739793.us-east1.run.app",
+  "authors": [
+    "zb2362"
+  ]
 }

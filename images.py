@@ -186,11 +186,34 @@ def _wikimedia(prompt: str, query: str):
 FUNCS = {"imagen": _imagen_gen, "pexels": _pexels, "openverse": _openverse, "wikimedia": _wikimedia}
 
 
-def _one(scene: dict, story: str) -> dict:
+def plan_sources(n: int, plan: str = "mix") -> list[str]:
+    """Which kind of image each scene should get.
+
+    "mix" (default) shows all three sources in one video: scenes 1-2 AI images (the hook gets the best
+    visuals), scenes 3-4 free stock photos, the last scene a plain gradient (a clean outro behind the
+    question to viewers). Any scenes in between use the best available source.
+    "best" tries AI first for every scene.
+    """
+    if plan != "mix" or n < 5:
+        return ["best"] * n
+    return ["ai", "ai", "stock", "stock"] + ["best"] * (n - 5) + ["gradient"]
+
+
+def _providers_for(kind: str) -> list[str]:
+    if kind == "gradient":
+        return []
+    if kind == "stock":
+        return [p for p in PROVIDERS if p != "imagen"]
+    return list(PROVIDERS)  # "ai" and "best": AI first, then stock, then gradient
+
+
+def _one(scene: dict, story: str, kind: str = "best") -> dict:
     prompt = guardrails.safe_image_prompt(scene.get("image_prompt") or scene.get("on_screen_text", ""), story)
     query = guardrails.safe_image_prompt(scene.get("image_query") or "", story, for_search=True) or "cinematic landscape"
     tried, t0 = [], time.time()
-    for name in PROVIDERS:
+    if kind == "gradient":
+        return {"image": None, "source": "gradient", "credit": "", "prompt": prompt, "tried": [], "planned": kind}
+    for name in _providers_for(kind):
         if name not in FUNCS or time.time() - t0 > PER_SCENE_S:
             continue
         if name == "pexels" and not PEXELS_KEY:
@@ -199,23 +222,24 @@ def _one(scene: dict, story: str) -> dict:
             img, credit = FUNCS[name](prompt, query)
             img = img.convert("RGB")
             img.thumbnail((1080, 1920))
-            return {"image": img, "source": name, "credit": credit, "prompt": prompt, "tried": tried}
+            return {"image": img, "source": name, "credit": credit, "prompt": prompt, "tried": tried, "planned": kind}
         except Exception as e:
             tried.append(f"{name}: {type(e).__name__}: {str(e)[:120]}")
             log.warning("image provider %s failed: %s", name, e)
-    return {"image": None, "source": "gradient", "credit": "", "prompt": prompt, "tried": tried}
+    return {"image": None, "source": "gradient", "credit": "", "prompt": prompt, "tried": tried, "planned": kind}
 
 
-def scene_images(scenes: list[dict], story: str) -> list[dict]:
+def scene_images(scenes: list[dict], story: str, plan: str = "best") -> list[dict]:
     """One result per scene, never raises; anything past the deadline becomes a gradient."""
+    kinds = plan_sources(len(scenes), plan)
     pool = ThreadPoolExecutor(max_workers=min(6, len(scenes)))
-    futs = [pool.submit(_one, s, story) for s in scenes]
+    futs = [pool.submit(_one, s, story, k) for s, k in zip(scenes, kinds)]
     wait(futs, timeout=BATCH_DEADLINE_S)
     out = []
     for f in futs:
         if f.done() and not f.exception():
             out.append(f.result())
         else:
-            out.append({"image": None, "source": "gradient", "credit": "", "prompt": "", "tried": ["timeout"]})
+            out.append({"image": None, "source": "gradient", "credit": "", "prompt": "", "tried": ["timeout"], "planned": kinds[len(out)]})
     pool.shutdown(wait=False, cancel_futures=True)
     return out

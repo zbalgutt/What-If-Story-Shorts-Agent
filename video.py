@@ -236,7 +236,7 @@ def _thumb(path: str) -> str:
     return base64.b64encode(buf.getvalue()).decode()
 
 
-def render(script: dict, story: str, out_path: str | None = None, use_images: bool = False, mode: str = "whatif") -> dict:
+def render(script: dict, story: str, out_path: str | None = None, use_images: bool = False, mode: str = "whatif", image_plan: str = "mix") -> dict:
     tag = "EXPLAINED" if mode == "explain" else "WHAT IF?"
     t0 = time.time()
     workdir = tempfile.mkdtemp(prefix="short_")
@@ -244,7 +244,7 @@ def render(script: dict, story: str, out_path: str | None = None, use_images: bo
     n = len(scenes)
     # Images (optional) are fetched at the same time as the narration.
     img_pool = ThreadPoolExecutor(max_workers=1)
-    img_future = img_pool.submit(images.scene_images, scenes, story) if use_images else None
+    img_future = img_pool.submit(images.scene_images, scenes, story, image_plan) if use_images else None
     with ThreadPoolExecutor(max_workers=min(4, n)) as pool:
         voices = list(pool.map(lambda a: tts.synthesize(a[1]["narration"], workdir, f"v{a[0]:02d}"), enumerate(scenes)))
     t_tts = time.time() - t0
@@ -292,7 +292,8 @@ def render(script: dict, story: str, out_path: str | None = None, use_images: bo
         "tts_providers": sorted({v["provider"] for v in voices}),
         "render_s": round(time.time() - t0, 1),
         "tts_s": round(t_tts, 1),
-        "images": [{"scene": i + 1, "source": p["source"], "credit": p["credit"], "tried": p["tried"]} for i, p in enumerate(pics) if p] if use_images else "off",
+        "images": [{"scene": i + 1, "planned": p.get("planned", "best"), "source": p["source"], "credit": p["credit"], "tried": p["tried"]} for i, p in enumerate(pics) if p] if use_images else "off",
         "images_s": round(t_img, 1) if use_images else 0,
+        "image_plan": image_plan if use_images else "off",
         "thumbs": thumbs,
     }

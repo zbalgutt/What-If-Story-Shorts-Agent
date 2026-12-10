@@ -157,7 +157,7 @@ def test_image_prompt_guardrail():
 
 def _img_flow(step1):
     out = _approve(step1).json()
-    return client.post("/api/render", json={"story": step1["story"], "script": out["script"], "script_token": out["script_token"], "use_images": True})
+    return client.post("/api/render", json={"story": step1["story"], "script": out["script"], "script_token": out["script_token"], "use_images": True, "image_plan": "best"})
 
 
 def test_images_fall_back_to_gradient(monkeypatch, step1):
@@ -348,3 +348,39 @@ def test_pexels_skipped_without_key(monkeypatch):
     monkeypatch.setattr(images, "PROVIDERS", ["imagen", "pexels", "openverse", "wikimedia"])
     r = images.scene_images([{"image_prompt": "a lake", "image_query": "lake"}], "x")[0]
     assert r["source"] == "wikimedia" and not any("pexels" in t for t in r["tried"])
+
+
+def test_mix_plan_gives_two_ai_two_stock_one_gradient(monkeypatch, step1):
+    import images
+    from PIL import Image
+
+    calls = []
+
+    def ok(name):
+        def f(prompt, query):
+            calls.append(name)
+            return Image.new("RGB", (400, 700), (90, 90, 120)), ("" if name == "imagen" else f"Photo: X / CC0 via {name}")
+        return f
+
+    monkeypatch.setattr(images, "FUNCS", {"imagen": ok("imagen"), "openverse": ok("openverse"), "wikimedia": ok("wikimedia")})
+    monkeypatch.setattr(images, "PROVIDERS", ["imagen", "pexels", "openverse", "wikimedia"])
+    assert images.plan_sources(5) == ["ai", "ai", "stock", "stock", "gradient"]
+    assert images.plan_sources(7) == ["ai", "ai", "stock", "stock", "best", "best", "gradient"]
+    out = _approve(step1).json()  # fake script has 6 scenes
+    r = client.post("/api/render", json={"story": step1["story"], "script": out["script"], "script_token": out["script_token"],
+                                         "use_images": True, "image_plan": "mix"})
+    info = r.json()
+    srcs = [p["source"] for p in info["images"]]
+    assert srcs[:2] == ["imagen", "imagen"] and srcs[2:4] == ["openverse", "openverse"] and srcs[-1] == "gradient"
+    assert [p["planned"] for p in info["images"]][-1] == "gradient" and info["image_plan"] == "mix"
+
+
+def test_mix_plan_stock_scenes_fall_back_to_gradient(monkeypatch):
+    import images
+
+    monkeypatch.setattr(images, "FUNCS", {"imagen": lambda *a: (_ for _ in ()).throw(RuntimeError("404")),
+                                          "openverse": lambda *a: (_ for _ in ()).throw(RuntimeError("timeout"))})
+    monkeypatch.setattr(images, "PROVIDERS", ["imagen", "openverse"])
+    res = images.scene_images([{"image_prompt": "x", "image_query": "x"}] * 5, "s", "mix")
+    assert [r["source"] for r in res] == ["gradient"] * 5
+    assert all("imagen" not in " ".join(r["tried"]) for r in res[2:4])  # stock scenes never call Imagen

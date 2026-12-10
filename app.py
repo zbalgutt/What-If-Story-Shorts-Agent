@@ -29,7 +29,7 @@ import llm
 import video
 from schemas import Script, explain, fit_durations
 
-VERSION = "1.5.0-imagen-fallbacks"
+VERSION = "1.6.0-image-mix"
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("app")
 app = FastAPI(title="What-If Story Shorts")
@@ -210,6 +210,7 @@ class RenderRequest(BaseModel):
     script_token: str
     use_images: bool = False
     mode: str = "whatif"
+    image_plan: str = "mix"  # "mix" = 2 AI + 2 stock + 1 gradient; "best" = AI first everywhere
 
 
 def _require_script(story: str, script: dict, token: str) -> None:
@@ -231,7 +232,7 @@ def render(req: RenderRequest):
     if problems:
         raise HTTPException(400, {"problems": problems})
     try:
-        info = video.render(req.script, req.story, use_images=req.use_images, mode=req.mode)
+        info = video.render(req.script, req.story, use_images=req.use_images, mode=req.mode, image_plan=req.image_plan)
     except Exception as e:
         log.exception("render failed")
         raise HTTPException(500, f"Video render failed: {llm.describe_error(e, 500)}")
