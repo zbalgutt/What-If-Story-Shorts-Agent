@@ -422,3 +422,36 @@ def test_wikimedia_user_agent_is_descriptive():
 
     ua = images.UA["User-Agent"]
     assert ua.startswith("WhatIfStoryShorts/") and "https://" in ua
+
+
+def test_gemini_retries_429_then_softens_prompt(monkeypatch):
+    import images
+    from PIL import Image
+
+    monkeypatch.setattr(images, "ai_status", lambda kind="imagen", force=False: {"model": "gemini-2.5-flash-image", "location": "global", "error": None, "tried": []})
+    monkeypatch.setattr(images.time, "sleep", lambda s: None)
+    seen = []
+
+    def once(prompt):
+        seen.append(prompt)
+        if len(seen) == 1:
+            raise RuntimeError("429 RESOURCE_EXHAUSTED")
+        if len(seen) == 2:
+            return None  # "no image" -> softened retry
+        return Image.new("RGB", (576, 1024))
+
+    monkeypatch.setattr(images, "_gemini_once", once)
+    img, _ = images._gemini_gen("a young archer draws her bow in the arena, original character design, no text", [])
+    assert img is not None and len(seen) == 3
+    assert seen[2].startswith("Illustrated cinematic digital painting") and "bow" not in seen[2] and "arena" not in seen[2]
+
+
+def test_default_render_uses_best_available(monkeypatch, step1):
+    import images
+    from PIL import Image
+
+    monkeypatch.setattr(images, "FUNCS", {"gemini": lambda *a: (Image.new("RGB", (576, 1024)), "")})
+    monkeypatch.setattr(images, "PROVIDERS", ["gemini", "imagen", "openverse"])
+    out = _approve(step1).json()
+    info = client.post("/api/render", json={"story": step1["story"], "script": out["script"], "script_token": out["script_token"], "use_images": True}).json()
+    assert info["image_plan"] == "best" and {p["source"] for p in info["images"]} == {"gemini"}

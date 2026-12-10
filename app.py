@@ -29,7 +29,7 @@ import llm
 import video
 from schemas import Script, explain, fit_durations
 
-VERSION = "1.7.0-image-sources"
+VERSION = "1.8.0-best-images"
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("app")
 app = FastAPI(title="What-If Story Shorts")
@@ -212,7 +212,7 @@ class RenderRequest(BaseModel):
     script_token: str
     use_images: bool = False
     mode: str = "whatif"
-    image_plan: str = "mix"  # "mix" = 2 AI + 2 stock + 1 gradient; "best" = AI first everywhere
+    image_plan: str = "best"  # AI image first, then free stock photos, then gradient
 
 
 def _require_script(story: str, script: dict, token: str) -> None:

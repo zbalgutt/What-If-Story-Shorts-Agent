@@ -33,8 +33,8 @@ It has two modes:
       or ask the AI to revise ("make the hook punchier"). Every change is re-validated
                           ▼
       video agent: narration (Google TTS) + images + highlighted captions ──► MP4
-      images (default mix): scenes 1-2 AI images (Imagen, or Gemini image), scenes 3-4 free stock photos
-                            (Openverse / Wikimedia Commons), last scene a gradient
+      images, per scene: AI image (Gemini image, then Imagen) ─► free stock photo
+                         (Openverse, then Wikimedia Commons) ─► gradient
                           ▼
       MP4 + Word document (script, image sources, YouTube title, description, hashtags)
 ```
@@ -49,8 +49,8 @@ Each task takes about 2 to 3 minutes. Rendering a video takes about 30 to 90 sec
 3. **You should see** three cards, each with a different lens (choice, world, chance), four score bars from the critic (canon, plausible, original, hook), an overall score, and a yellow **★ Critic pick** badge on one. A card the critic sent back for a canon error shows a **revised** badge and what was wrong with the first draft. The **Agent trace** panel on the right shows the parallel fan-out, the critic step and the token count.
 4. Click **Approve & write script** on the critic's pick.
 5. **You should see** step 3: 5 to 7 editable scene cards (on-screen text, seconds, mood, narration, image prompt), a total length between 30 and 45 seconds, and a green "Script checked and ready" bar.
-6. In step 4, leave **Use images** on with **Mix (shows all three)** selected, and click **Render video**.
-7. **You should see** a 30 to 45 second vertical video in a phone frame, with narration and captions where the spoken word is highlighted in yellow. Under it, a thumbnail for each scene is labeled with its image source. The planned mix is **2 AI images, 2 stock photos and 1 gradient**, and a banner summarizes what each scene actually got. If a source is unavailable, that scene uses the next source and the banner says why.
+6. In step 4, leave **Use images** on and click **Render video**.
+7. **You should see** a 30 to 45 second vertical video in a phone frame, with narration and captions where the spoken word is highlighted in yellow. Under it, a thumbnail for each scene is labeled with its image source: **AI image** (Gemini or Imagen), **stock** (Openverse or Wikimedia Commons, with the photo credit drawn on the frame) or **gradient**. Each scene tries an AI image first, then a free stock photo, then a gradient, so the video always renders. A banner sums up the sources and explains any fallback.
 8. Click **Download MP4** and **Download Word script (.docx)**. **You should see** the video file, and a Word document with the scenario, the critic's scores, each scene with its thumbnail and image source, the full narration, and a suggested YouTube title, description and hashtags.
 
 ### Task 2: Ask anything (explainer mode, plus guardrails)
@@ -78,7 +78,7 @@ Each task takes about 2 to 3 minutes. Rendering a video takes about 30 to 90 sec
 | **Human-in-the-loop approval** | Tools and Harnesses | `hitl.py`: HMAC-signed approval tokens bound to the exact content. `app.py`: `/api/script`, `/api/script/edit`, `/api/script/revise`, `/api/render` and `/api/docx` all refuse to run without a valid token. `index.html`: the approve buttons, the script editor and the AI-revision box. Every human edit is re-validated and gets a new token. |
 | **Structured output** | Tools and Harnesses | `schemas.py`: `Scenario`, `CriticReport`, and `Script`/`Scene` with length, word-count and timing validators. `agents.py`: every model reply is parsed and validated, with self-repair retries that feed validator errors back to the model. |
 | **Guardrails** | Tools and Harnesses | `guardrails.py`: input checks (prompt injection, lyrics and verbatim requests, unsafe topics, length); output checks (no quoted passages over 6 words, no copied 10-word spans, narration pace); `safe_image_prompt()` strips character, actor and title names from image prompts. `images.py`: Imagen runs adults-only with a no-celebrity prompt. `video.py`: a "fan-made, not affiliated" watermark on every frame. |
-| **Offline eval suite with deterministic checks** | Evaluation | `evals/cases.jsonl`: 24 silver cases (9 full-pipeline questions including 3 explainers, one of them speculative; 8 input-guardrail; 4 output-guardrail; 3 image-prompt guardrail). `evals/run_evals.py`: deterministic checks, with pass@1, pass@k and pass^k via `--k`. `tests/test_app.py`: 31 end-to-end tests. |
+| **Offline eval suite with deterministic checks** | Evaluation | `evals/cases.jsonl`: 24 silver cases (9 full-pipeline questions including 3 explainers, one of them speculative; 8 input-guardrail; 4 output-guardrail; 3 image-prompt guardrail). `evals/run_evals.py`: deterministic checks, with pass@1, pass@k and pass^k via `--k`. `tests/test_app.py`: 33 end-to-end tests. |
 
 ## Repository map
 
@@ -87,7 +87,7 @@ Each task takes about 2 to 3 minutes. Rendering a video takes about 30 to 90 sec
 - `schemas.py`: output contracts
 - `guardrails.py`: input, output and image-prompt checks
 - `hitl.py`: approval tokens
-- `images.py`: scene image tool (Imagen, then Gemini image, then Pexels, Openverse, Wikimedia, then gradient)
+- `images.py`: scene image tool (Gemini image, then Imagen, then Pexels, Openverse, Wikimedia, then gradient)
 - `tts.py`: narration with fallbacks
 - `video.py`: renderer
 - `export_docx.py`: Word export

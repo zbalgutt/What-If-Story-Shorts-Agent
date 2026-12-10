@@ -106,12 +106,6 @@
   .switch .k::after { content:""; position:absolute; width:18px; height:18px; border-radius:50%; background:#fff; top:3px; left:3px; transition:.2s; }
   .switch input:checked + .k { background:var(--good); } .switch input:checked + .k::after { left:23px; }
   .switch small { color:var(--muted); display:block; }
-  .planrow { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px; } @media (max-width:640px){ .planrow { grid-template-columns:1fr; } }
-  .planopt { display:flex; gap:10px; align-items:flex-start; background:#0d0d14; border:1px solid var(--line); border-radius:12px; padding:10px 12px; cursor:pointer; }
-  .planopt:has(input:checked) { border-color:var(--accent); }
-  .planopt input { margin-top:3px; accent-color:var(--accent); }
-  .planopt small { display:block; color:var(--muted); font-size:12px; margin-top:2px; }
-  .planrow.off { opacity:.4; pointer-events:none; }
   .th small { display:block; margin-top:3px; font-size:10px; }
   .result { display:grid; grid-template-columns: 300px 1fr; gap:24px; margin-top:18px; } @media (max-width:760px){ .result { grid-template-columns:1fr; } }
   .phone { width:300px; max-width:100%; aspect-ratio:9/16; border-radius:30px; border:8px solid #000; box-shadow:0 0 0 2px #333, 0 30px 60px rgba(0,0,0,.5); overflow:hidden; background:#000; margin:0 auto; }
@@ -198,11 +192,7 @@
   <section class="step locked" id="s4">
     <div class="shead"><div class="num">4</div><div><h2>Render your short</h2><p>Narration, word-highlighted captions and scene images, stitched into a vertical MP4.</p></div></div>
     <label class="switch"><input type="checkbox" id="useimg" checked><span class="k"></span>
-      <span><b>Use images</b><small>Adds pictures behind each scene. If a source fails, the next one is used, so the video always renders. Adds about 10 to 30 seconds.</small></span></label>
-    <div class="planrow" id="planrow">
-      <label class="planopt"><input type="radio" name="iplan" value="mix" checked><span><b>Mix (shows all three)</b><small>Scenes 1-2 AI images · scenes 3-4 free stock photos · last scene gradient</small></span></label>
-      <label class="planopt"><input type="radio" name="iplan" value="best"><span><b>Best available</b><small>AI image for every scene, falling back to stock photos, then gradient</small></span></label>
-    </div>
+      <span><b>Use images</b><small>Each scene gets an AI image first, then a free stock photo if that fails, then a plain gradient, so the video always renders. Adds about 20 to 60 seconds.</small></span></label>
     <div class="row">
       <button class="primary" id="render">Render video</button>
       <span class="status" id="st4"></span>
@@ -463,7 +453,6 @@ async function revise(){
 }
 
 /* ---------- step 4: render ---------- */
-$("useimg").onchange = () => $("planrow").classList.toggle("off", !$("useimg").checked);
 $("render").onclick = async () => {
   $("err4").textContent = "";
   if (S.dirty){ try { await saveEdits(); } catch { $("err4").textContent = "Fix the script problems in step 3 first."; return; } }
@@ -471,27 +460,26 @@ $("render").onclick = async () => {
   busy($("render"), true, "Rendering...");
   const stop = ticker("st4", imgs ? ["Recording narration and drawing scene images...", "Generating images (falls back to stock photos if needed)...", "Drawing caption frames...", "Encoding the MP4..."] : ["Recording narration...", "Drawing caption frames...", "Encoding the MP4..."]);
   try {
-    const {r, secs} = await api("/api/render", {story:S.story, script:S.script, script_token:S.token, use_images:imgs, mode:(S.scenario&&S.scenario.mode)||"whatif", image_plan:(document.querySelector('input[name=iplan]:checked')||{}).value||"mix"});
+    const {r, secs} = await api("/api/render", {story:S.story, script:S.script, script_token:S.token, use_images:imgs, mode:(S.scenario&&S.scenario.mode)||"whatif", image_plan:"best"});
     const d = await r.json(); S.render = d;
     const bin = atob(d.video_b64); const u8 = new Uint8Array(bin.length); for (let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
     const url = URL.createObjectURL(new Blob([u8], {type:"video/mp4"}));
     $("vid").src = url; $("dlmp4").href = url;
     const sources = Array.isArray(d.images) ? d.images : [];
     const label = src => src==="imagen" ? "AI image" : src==="gemini" ? "AI image (Gemini)" : (src==="gradient" ? "gradient" : (src==="slide" ? "no image" : "stock · " + src));
-    const want = k => ({ai:"AI image", stock:"stock photo", gradient:"gradient", best:"best available"})[k] || k;
     $("thumbs").innerHTML = d.thumbs.map((t,i)=>{ const p = sources[i] || {}; const src = p.source || (imgs?"gradient":"slide");
       const cls = (src==="imagen"||src==="gemini")?"g":(src==="gradient"?"w":"p");
-      return `<div class="th"><img src="data:image/jpeg;base64,${t}" alt="Scene ${i+1}"><span class="badge ${cls}">${esc(label(src))}</span>${p.planned?`<small>planned: ${esc(want(p.planned))}</small>`:""}</div>`; }).join("");
+      return `<div class="th"><img src="data:image/jpeg;base64,${t}" alt="Scene ${i+1}"><span class="badge ${cls}">${esc(label(src))}</span></div>`; }).join("");
     if (!imgs) $("imgBanner").innerHTML = `<div class="banner warn">Images were off for this render. Turn on "Use images" and render again to add pictures.</div>`;
     else {
-      // A scene "fell back" only if it did not get the kind of image it was planned to get.
+      // A scene "fell back" if it did not get an AI image.
       const isAI = x => x==="imagen" || x==="gemini";
-      const missed = sources.filter(s => (s.planned==="ai" && !isAI(s.source)) || ((s.planned==="stock" || s.planned==="best") && s.source==="gradient"));
+      const missed = sources.filter(s => !isAI(s.source));
       const counts = {ai:0, stock:0, gradient:0}; sources.forEach(s => counts[isAI(s.source)?"ai":(s.source==="gradient"?"gradient":"stock")]++);
       const summary = `${counts.ai} AI image${counts.ai===1?"":"s"}, ${counts.stock} stock photo${counts.stock===1?"":"s"}, ${counts.gradient} gradient`;
       const why = [...new Set(missed.flatMap(s=>s.tried||[]))].slice(0,4).map(esc).join("<br>");
-      $("imgBanner").innerHTML = !missed.length ? `<div class="banner ok">This video has ${summary}, as planned.</div>`
-        : `<div class="banner warn">This video has ${summary}. ${missed.length} scene${missed.length===1?"":"s"} could not get the planned image and used the next source instead.${why?`<br><small>${why}</small>`:""}</div>`;
+      $("imgBanner").innerHTML = !missed.length ? `<div class="banner ok">This video has ${summary}.</div>`
+        : `<div class="banner warn">This video has ${summary}. ${missed.length} scene${missed.length===1?"":"s"} could not get an AI image and used the next source instead.${why?`<br><small>${why}</small>`:""}</div>`;
     }
     $("rinfo").textContent = `${d.duration_s}s · ${d.frames} caption frames · voice: ${(d.tts_providers||[]).join(", ")} · rendered in ${d.render_s}s · ${(d.bytes/1e6).toFixed(1)} MB`;
     const sc = S.script;

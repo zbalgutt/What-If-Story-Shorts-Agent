@@ -18,6 +18,7 @@ import io
 import re
 import logging
 import os
+import random
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, wait
@@ -36,10 +37,10 @@ IMAGEN_MODELS = [m.strip() for m in os.environ.get(
 IMAGEN_MODEL = IMAGEN_MODELS[0]  # shown in /healthz
 IMAGEN_LOCATIONS = [l.strip() for l in os.environ.get("IMAGEN_LOCATION", "us-central1,global").split(",") if l.strip()]
 PEXELS_KEY = os.environ.get("PEXELS_API_KEY", "")
-PROVIDERS = [p.strip() for p in os.environ.get("IMAGE_PROVIDERS", "imagen,gemini,pexels,openverse,wikimedia").split(",") if p.strip()]
+PROVIDERS = [p.strip() for p in os.environ.get("IMAGE_PROVIDERS", "gemini,imagen,pexels,openverse,wikimedia").split(",") if p.strip()]
 AI_SOURCES = {"imagen", "gemini"}
-PER_SCENE_S = 30
-BATCH_DEADLINE_S = 50
+PER_SCENE_S = 45
+BATCH_DEADLINE_S = 75
 # Wikimedia requires a descriptive User-Agent with a way to reach the operator, or it answers 403.
 APP_URL = os.environ.get("APP_URL", "https://what-if-story-shorts-agent-git-707559739793.us-east1.run.app")
 UA = {"User-Agent": f"WhatIfStoryShorts/1.7 ({APP_URL}; student class project)",
@@ -78,7 +79,9 @@ def ai_status(kind: str = "imagen", force: bool = False) -> dict:
     """Find a working (model, location) for Imagen or Gemini image once and cache it. Never raises."""
     st = _ai[kind]
     with _lock:
-        fresh_error = st["error"] and time.time() - st.get("at", 0) < 300
+        # A project with no access (every model 404) won't gain it mid-run: remember that for an hour.
+        ttl = 3600 if st["error"] and "404" in st["error"] else 300
+        fresh_error = st["error"] and time.time() - st.get("at", 0) < ttl
         if (st["model"] or fresh_error) and not force:
             return _status(kind)
         st["at"] = time.time()
@@ -139,30 +142,64 @@ def _imagen_gen(prompt: str, queries):
     return Image.open(io.BytesIO(imgs[0].image.image_bytes)), ""
 
 
-def _gemini_gen(prompt: str, queries):
-    st = ai_status("gemini")
-    if not st["model"]:
-        raise RuntimeError(st["error"])
+_gemini_slots = threading.Semaphore(int(os.environ.get("GEMINI_IMAGE_CONCURRENCY", "2")))  # avoid 429 bursts
+SOFTEN = re.compile(r"\b(blood\w*|kill\w*|dead|death|dying|corpse\w*|weapon\w*|sword\w*|gun\w*|bow|arrow\w*|fight\w*|"
+                    r"battle\w*|war|violen\w*|attack\w*|wound\w*|knife|knives|murder\w*|tribute\w*|arena|child\w*|kid\w*|teen\w*|girl|boy)\b", re.I)
+
+
+def soften_prompt(prompt: str) -> str:
+    """A gentler, generic version for a retry when Gemini returns no image (usually a safety block)."""
+    core = prompt.split(", original character design")[0]
+    core = re.sub(r"\s+", " ", SOFTEN.sub("", core)).strip(" ,.;")
+    return f"Illustrated cinematic digital painting of a calm, atmospheric scene: {core or 'a dramatic landscape'}. Wide shot, soft light, no people in close-up, no text"
+
+
+def _gemini_once(prompt: str):
     from google.genai import types
 
+    st = _ai["gemini"]
     text = (prompt + ". Vertical 9:16 portrait composition. No text, letters or logos. "
             "Do not depict any real or famous person.")
     try:
         cfg = types.GenerateContentConfig(response_modalities=["IMAGE"], image_config=types.ImageConfig(aspect_ratio="9:16"))
-        resp = _ai["gemini"]["client"].models.generate_content(model=st["model"], contents=text, config=cfg)
+        resp = st["client"].models.generate_content(model=st["model"], contents=text, config=cfg)
     except Exception as e:
         if "aspect" not in str(e).lower() and "image_config" not in str(e).lower():
             raise
         cfg = types.GenerateContentConfig(response_modalities=["TEXT", "IMAGE"])
-        resp = _ai["gemini"]["client"].models.generate_content(model=st["model"], contents=text, config=cfg)
+        resp = st["client"].models.generate_content(model=st["model"], contents=text, config=cfg)
     for cand in resp.candidates or []:
         for part in (cand.content.parts if cand.content else []) or []:
             if getattr(part, "inline_data", None) and part.inline_data.data:
-                return Image.open(io.BytesIO(part.inline_data.data)), ""
-    raise RuntimeError("Gemini returned no image (likely safety-filtered)")
+                return Image.open(io.BytesIO(part.inline_data.data))
+    return None
 
 
-TIMEOUT = httpx.Timeout(12.0, connect=5.0)
+def _gemini_gen(prompt: str, queries):
+    """Gemini image with backoff on 429 (rate limit) and one softened retry on 'no image'."""
+    st = ai_status("gemini")
+    if not st["model"]:
+        raise RuntimeError(st["error"])
+    prompts, notes = [prompt, soften_prompt(prompt)], []
+    for i, p in enumerate(prompts):
+        for attempt in range(3):
+            try:
+                with _gemini_slots:
+                    img = _gemini_once(p)
+                if img is not None:
+                    return img, ""
+                notes.append("no image" + (" (softened prompt)" if i else ""))
+                break  # try the softened prompt next
+            except Exception as e:
+                if "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e):
+                    notes.append("429 rate limit")
+                    time.sleep(2 * (attempt + 1) + random.random())
+                    continue
+                raise
+    raise RuntimeError("Gemini returned no image after retries: " + ", ".join(notes))
+
+
+TIMEOUT = httpx.Timeout(25.0, connect=8.0)  # Openverse can be slow
 
 
 def _get(url: str, **kw) -> httpx.Response:
@@ -318,6 +355,7 @@ def _one(scene: dict, story: str, kind: str = "best") -> dict:
 
 
 def scene_images(scenes: list[dict], story: str, plan: str = "best") -> list[dict]:
+    ai_status("gemini"), ai_status("imagen")  # discover once up front, not once per scene thread
     """One result per scene, never raises; anything past the deadline becomes a gradient."""
     kinds = plan_sources(len(scenes), plan)
     pool = ThreadPoolExecutor(max_workers=min(6, len(scenes)))

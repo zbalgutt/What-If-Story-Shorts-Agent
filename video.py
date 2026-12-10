@@ -236,7 +236,7 @@ def _thumb(path: str) -> str:
     return base64.b64encode(buf.getvalue()).decode()
 
 
-def render(script: dict, story: str, out_path: str | None = None, use_images: bool = False, mode: str = "whatif", image_plan: str = "mix") -> dict:
+def render(script: dict, story: str, out_path: str | None = None, use_images: bool = False, mode: str = "whatif", image_plan: str = "best") -> dict:
     tag = "EXPLAINED" if mode == "explain" else "WHAT IF?"
     t0 = time.time()
     workdir = tempfile.mkdtemp(prefix="short_")
