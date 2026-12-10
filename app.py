@@ -29,7 +29,7 @@ import llm
 import video
 from schemas import Script, explain, fit_durations
 
-VERSION = "1.6.0-image-mix"
+VERSION = "1.7.0-image-sources"
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("app")
 app = FastAPI(title="What-If Story Shorts")
@@ -73,9 +73,11 @@ def health_model():
 @app.get("/health/images")
 def health_images(refresh: bool = False, test: bool = False):
     """Which Imagen model/region works for this project (and, with ?test=1, one real image)."""
-    st = images.imagen_status(force=refresh)
-    out = {"providers": images.PROVIDERS, "models_tried_in_order": images.IMAGEN_MODELS,
-           "locations": images.IMAGEN_LOCATIONS, "pexels_key": bool(images.PEXELS_KEY), **st}
+    out = {"providers": images.PROVIDERS, "pexels_key": bool(images.PEXELS_KEY),
+           "imagen": {"models_tried_in_order": images.IMAGEN_MODELS, "locations": images.IMAGEN_LOCATIONS,
+                      **images.ai_status("imagen", force=refresh)},
+           "gemini_image": {"models_tried_in_order": images.GEMINI_IMAGE_MODELS, "locations": images.GEMINI_IMAGE_LOCATIONS,
+                            **images.ai_status("gemini", force=refresh)}}
     if test:
         r = images.scene_images([{"image_prompt": "a quiet mountain lake at sunrise", "image_query": "mountain lake sunrise",
                                   "on_screen_text": "test"}], "test")[0]

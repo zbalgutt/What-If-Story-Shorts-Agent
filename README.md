@@ -33,7 +33,7 @@ It has two modes:
       or ask the AI to revise ("make the hook punchier"). Every change is re-validated
                           ▼
       video agent: narration (Google TTS) + images + highlighted captions ──► MP4
-      images (default mix): scenes 1-2 AI images (Imagen), scenes 3-4 free stock photos
+      images (default mix): scenes 1-2 AI images (Imagen, or Gemini image), scenes 3-4 free stock photos
                             (Openverse / Wikimedia Commons), last scene a gradient
                           ▼
       MP4 + Word document (script, image sources, YouTube title, description, hashtags)
@@ -78,7 +78,7 @@ Each task takes about 2 to 3 minutes. Rendering a video takes about 30 to 90 sec
 | **Human-in-the-loop approval** | Tools and Harnesses | `hitl.py`: HMAC-signed approval tokens bound to the exact content. `app.py`: `/api/script`, `/api/script/edit`, `/api/script/revise`, `/api/render` and `/api/docx` all refuse to run without a valid token. `index.html`: the approve buttons, the script editor and the AI-revision box. Every human edit is re-validated and gets a new token. |
 | **Structured output** | Tools and Harnesses | `schemas.py`: `Scenario`, `CriticReport`, and `Script`/`Scene` with length, word-count and timing validators. `agents.py`: every model reply is parsed and validated, with self-repair retries that feed validator errors back to the model. |
 | **Guardrails** | Tools and Harnesses | `guardrails.py`: input checks (prompt injection, lyrics and verbatim requests, unsafe topics, length); output checks (no quoted passages over 6 words, no copied 10-word spans, narration pace); `safe_image_prompt()` strips character, actor and title names from image prompts. `images.py`: Imagen runs adults-only with a no-celebrity prompt. `video.py`: a "fan-made, not affiliated" watermark on every frame. |
-| **Offline eval suite with deterministic checks** | Evaluation | `evals/cases.jsonl`: 24 silver cases (9 full-pipeline questions including 3 explainers, one of them speculative; 8 input-guardrail; 4 output-guardrail; 3 image-prompt guardrail). `evals/run_evals.py`: deterministic checks, with pass@1, pass@k and pass^k via `--k`. `tests/test_app.py`: 28 end-to-end tests. |
+| **Offline eval suite with deterministic checks** | Evaluation | `evals/cases.jsonl`: 24 silver cases (9 full-pipeline questions including 3 explainers, one of them speculative; 8 input-guardrail; 4 output-guardrail; 3 image-prompt guardrail). `evals/run_evals.py`: deterministic checks, with pass@1, pass@k and pass^k via `--k`. `tests/test_app.py`: 31 end-to-end tests. |
 
 ## Repository map
 
@@ -87,7 +87,7 @@ Each task takes about 2 to 3 minutes. Rendering a video takes about 30 to 90 sec
 - `schemas.py`: output contracts
 - `guardrails.py`: input, output and image-prompt checks
 - `hitl.py`: approval tokens
-- `images.py`: scene image tool (Imagen, then Pexels, Openverse, Wikimedia, then gradient)
+- `images.py`: scene image tool (Imagen, then Gemini image, then Pexels, Openverse, Wikimedia, then gradient)
 - `tts.py`: narration with fallbacks
 - `video.py`: renderer
 - `export_docx.py`: Word export

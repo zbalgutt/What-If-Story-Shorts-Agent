@@ -477,18 +477,19 @@ $("render").onclick = async () => {
     const url = URL.createObjectURL(new Blob([u8], {type:"video/mp4"}));
     $("vid").src = url; $("dlmp4").href = url;
     const sources = Array.isArray(d.images) ? d.images : [];
-    const label = src => src==="imagen" ? "AI image" : (src==="gradient" ? "gradient" : (src==="slide" ? "no image" : "stock · " + src));
+    const label = src => src==="imagen" ? "AI image" : src==="gemini" ? "AI image (Gemini)" : (src==="gradient" ? "gradient" : (src==="slide" ? "no image" : "stock · " + src));
     const want = k => ({ai:"AI image", stock:"stock photo", gradient:"gradient", best:"best available"})[k] || k;
     $("thumbs").innerHTML = d.thumbs.map((t,i)=>{ const p = sources[i] || {}; const src = p.source || (imgs?"gradient":"slide");
-      const cls = src==="imagen"?"g":(src==="gradient"?"w":"p");
+      const cls = (src==="imagen"||src==="gemini")?"g":(src==="gradient"?"w":"p");
       return `<div class="th"><img src="data:image/jpeg;base64,${t}" alt="Scene ${i+1}"><span class="badge ${cls}">${esc(label(src))}</span>${p.planned?`<small>planned: ${esc(want(p.planned))}</small>`:""}</div>`; }).join("");
     if (!imgs) $("imgBanner").innerHTML = `<div class="banner warn">Images were off for this render. Turn on "Use images" and render again to add pictures.</div>`;
     else {
       // A scene "fell back" only if it did not get the kind of image it was planned to get.
-      const missed = sources.filter(s => (s.planned==="ai" && s.source!=="imagen") || ((s.planned==="stock" || s.planned==="best") && s.source==="gradient"));
-      const counts = {ai:0, stock:0, gradient:0}; sources.forEach(s => counts[s.source==="imagen"?"ai":(s.source==="gradient"?"gradient":"stock")]++);
+      const isAI = x => x==="imagen" || x==="gemini";
+      const missed = sources.filter(s => (s.planned==="ai" && !isAI(s.source)) || ((s.planned==="stock" || s.planned==="best") && s.source==="gradient"));
+      const counts = {ai:0, stock:0, gradient:0}; sources.forEach(s => counts[isAI(s.source)?"ai":(s.source==="gradient"?"gradient":"stock")]++);
       const summary = `${counts.ai} AI image${counts.ai===1?"":"s"}, ${counts.stock} stock photo${counts.stock===1?"":"s"}, ${counts.gradient} gradient`;
-      const why = [...new Set(missed.flatMap(s=>s.tried||[]))].slice(0,3).map(esc).join("<br>");
+      const why = [...new Set(missed.flatMap(s=>s.tried||[]))].slice(0,4).map(esc).join("<br>");
       $("imgBanner").innerHTML = !missed.length ? `<div class="banner ok">This video has ${summary}, as planned.</div>`
         : `<div class="banner warn">This video has ${summary}. ${missed.length} scene${missed.length===1?"":"s"} could not get the planned image and used the next source instead.${why?`<br><small>${why}</small>`:""}</div>`;
     }

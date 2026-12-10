@@ -384,3 +384,41 @@ def test_mix_plan_stock_scenes_fall_back_to_gradient(monkeypatch):
     res = images.scene_images([{"image_prompt": "x", "image_query": "x"}] * 5, "s", "mix")
     assert [r["source"] for r in res] == ["gradient"] * 5
     assert all("imagen" not in " ".join(r["tried"]) for r in res[2:4])  # stock scenes never call Imagen
+
+
+def test_stock_search_simplifies_query(monkeypatch):
+    import images
+    from PIL import Image
+
+    asked = []
+
+    def one(q):
+        asked.append(q)
+        if q != "dining hall":
+            raise images.NoResults(q)
+        return Image.new("RGB", (300, 500)), "Photo: X / CC0 via Openverse"
+
+    monkeypatch.setattr(images, "_openverse_one", one)
+    monkeypatch.setattr(images, "FUNCS", {"openverse": images._openverse})
+    monkeypatch.setattr(images, "PROVIDERS", ["openverse"])
+    r = images.scene_images([{"image_prompt": "x", "image_query": "gloomy medieval dining hall", "mood": "dark"}], "s")[0]
+    assert r["source"] == "openverse" and asked == ["gloomy medieval dining hall", "dining hall"]
+    assert images.query_variants("gloomy medieval dining hall", "dark")[-1] == "dark forest night"
+
+
+def test_gemini_image_used_when_imagen_unavailable(monkeypatch):
+    import images
+    from PIL import Image
+
+    monkeypatch.setattr(images, "FUNCS", {"imagen": lambda *a: (_ for _ in ()).throw(RuntimeError("No Imagen model available: imagen-4.0-fast-generate-001@us-central1: NotFound 404")),
+                                          "gemini": lambda *a: (Image.new("RGB", (576, 1024)), "")})
+    monkeypatch.setattr(images, "PROVIDERS", ["imagen", "gemini"])
+    r = images.scene_images([{"image_prompt": "a lake", "image_query": "lake"}], "s", "best")[0]
+    assert r["source"] == "gemini" and "imagen-4.0-fast-generate-001@us-central1" in r["tried"][0]
+
+
+def test_wikimedia_user_agent_is_descriptive():
+    import images
+
+    ua = images.UA["User-Agent"]
+    assert ua.startswith("WhatIfStoryShorts/") and "https://" in ua
