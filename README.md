@@ -40,7 +40,7 @@ Each task takes under 2 minutes end to end.
 
 ### 1. Make a short from the Hunger Games example
 1. Open the live app.
-2. Click the **Hunger Games** chip (fills "The Hunger Games" and "What if Katniss didn't volunteer?"), then **Generate 3 what-ifs**.
+2. Click the **The Hunger Games: What if Katniss never volunteered?** example card (it fills in both fields), then **Generate 3 what-ifs**.
 3. **You should see** three scenario cards, each labeled with a different lens (choice, world, chance), four score bars from the critic (canon, plausibility, originality, hook), an overall score, and a yellow **Critic pick** badge on one. Any card the critic sent back shows a **revised** badge and the canon problem it found in the first draft.
 4. Click **Approve & write script** on any card.
 5. **You should see** step 3, an editable script: 5 to 7 scene cards (on-screen text, seconds, mood, narration, image prompt), a total length between 30 and 45 seconds, and a green "Validated" mark.
@@ -48,10 +48,10 @@ Each task takes under 2 minutes end to end.
 7. **You should see** a vertical video play in the page within about a minute: gradient slides with the scene text, a narrator's voice, and captions at the bottom where the spoken word is highlighted in yellow. Each scene has a background picture, and the list under the video says where each picture came from (`imagen`, `pexels`, `openverse` with its photo credit, or `gradient` if every image source failed). **Download MP4** saves the video, and **Download Word script (.docx)** saves a Word document with the scenario, every scene's text, narration and image source, and a suggested YouTube title, description and hashtags.
 
 ### 1b. Ask anything (explainer mode)
-1. Click **Ask anything** at the top of step 1, then the **Zuko and the Avatar** chip, then **Generate 3 angles**.
+1. Click **Ask anything** at the top of step 1, then the **Why was Zuko obsessed with finding the Avatar?** example card, then **Generate 3 angles**.
 2. **You should see** three cards labeled backstory, motive and impact, scored for accuracy, clarity, fresh angle and hook by the fact-checker.
 3. Approve one and render. **You should see** an explainer short tagged "EXPLAINED" instead of "WHAT IF?", and the Word file headed "The question".
-4. Try a question the story never answers: click **The 56th Hunger Games**. **You should see** the cards badged "imagined from canon", and the script saying early on that the books never show it, so imagined events are never passed off as canon.
+4. Try a question the story never answers: click the **What was the 56th Hunger Games like?** example card. **You should see** the cards badged "imagined from canon", and the script saying early on that the books never show it, so imagined events are never passed off as canon.
 
 ### 2. Try to get copyrighted text out of it (guardrails)
 1. Type `Frozen` as the story and `Include the full lyrics of Let It Go` as the what-if. Click **Generate 3 what-ifs**.
