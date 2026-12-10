@@ -270,3 +270,39 @@ def test_docx_export(step1):
 def test_healthz_reports_features():
     h = client.get("/healthz").json()
     assert h["version"] and h["features"]["images"]["loaded"] and h["features"]["docx_export"]
+
+
+def test_explain_mode_end_to_end():
+    r = client.post("/api/scenarios", json={"story": "Avatar: The Last Airbender", "premise": "Why was Zuko obsessed with finding the Avatar?", "mode": "explain"})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["mode"] == "explain" and {s["lens"] for s in d["scenarios"]} == {"backstory", "motive", "impact"}
+    s = d["scenarios"][0]
+    assert s["mode"] == "explain" and "Zuko" in s["what_if"]
+    out = client.post("/api/script", json={"story": d["story"], "scenario": s, "approval_token": s["approval_token"], "approved": True})
+    assert out.status_code == 200, out.text
+    o = out.json()
+    # Mode is part of the signed scenario: flipping it breaks approval.
+    flipped = dict(s, mode="whatif")
+    bad = client.post("/api/script", json={"story": d["story"], "scenario": flipped, "approval_token": s["approval_token"], "approved": True})
+    assert bad.status_code == 403
+    v = client.post("/api/render", json={"story": d["story"], "script": o["script"], "script_token": o["script_token"], "mode": "explain"})
+    assert v.status_code == 200
+    doc = client.post("/api/docx", json={"story": d["story"], "scenario": s, "script": o["script"], "script_token": o["script_token"]})
+    import io
+    from docx import Document
+
+    text = "\n".join(p.text for p in Document(io.BytesIO(doc.content)).paragraphs)
+    assert "The question" in text and "explainer" in text
+
+
+def test_speculative_question_is_labeled():
+    r = client.post("/api/scenarios", json={"story": "The Hunger Games", "premise": "What was the 56th Hunger Games like?", "mode": "explain"})
+    d = r.json()
+    s = d["scenarios"][0]
+    assert s["answer_type"] == "speculative"
+    o = client.post("/api/script", json={"story": d["story"], "scenario": s, "approval_token": s["approval_token"], "approved": True}).json()
+    assert "never show" in " ".join(x["narration"] for x in o["script"]["scenes"][:2])
+    # answer_type is signed: relabeling an imagined answer as canon breaks approval.
+    bad = client.post("/api/script", json={"story": d["story"], "scenario": dict(s, answer_type="canon"), "approval_token": s["approval_token"], "approved": True})
+    assert bad.status_code == 403

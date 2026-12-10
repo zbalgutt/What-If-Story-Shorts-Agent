@@ -112,6 +112,9 @@
   .ev::before { content:""; position:absolute; left:-5px; top:5px; width:8px; height:8px; border-radius:50%; background:var(--accent); }
   .ev.bad::before { background:var(--bad); } .ev b { color:var(--text); }
   .hide { display:none !important; }
+  .seg { display:inline-flex; background:#0d0d14; border:1px solid var(--line); border-radius:999px; padding:4px; gap:4px; margin-bottom:6px; }
+  .seg button { border:0; border-radius:999px; background:transparent; color:var(--muted); padding:8px 16px; font-weight:700; }
+  .seg button.on { background:var(--accent); color:#111; }
   footer { text-align:center; color:var(--muted); font-size:12px; padding:20px; }
 </style>
 </head>
@@ -130,13 +133,20 @@
 <main>
   <!-- STEP 1 -->
   <section class="step" id="s1">
-    <h1 class="hero">Turn any story into a <span>What-If Short</span></h1>
-    <p class="lead">Three writer agents imagine alternate timelines in parallel. A canon critic scores them. You pick one, edit the script, and get a narrated 9:16 video plus a Word script with a ready-to-post title, description and hashtags.</p>
+    <div class="seg" role="tablist"><button id="mWhatif" class="on">🔀 What if?</button><button id="mExplain">💡 Ask anything</button></div>
+    <h1 class="hero" id="heroT">Turn any story into a <span>What-If Short</span></h1>
+    <p class="lead" id="heroL">Three writer agents imagine alternate timelines in parallel. A canon critic scores them. You pick one, edit the script, and get a narrated 9:16 video plus a Word script with a ready-to-post title, description and hashtags.</p>
     <div class="grid2">
       <div><label class="f" for="story">Book, film or show</label><input type="text" id="story" placeholder="The Hunger Games" maxlength="80"></div>
-      <div><label class="f" for="premise">Your what-if (optional)</label><input type="text" id="premise" placeholder="What if Katniss didn't volunteer?" maxlength="300"></div>
+      <div><label class="f" for="premise" id="premiseL">Your what-if (optional)</label><input type="text" id="premise" placeholder="What if Katniss didn't volunteer?" maxlength="300"></div>
     </div>
-    <div class="chips">
+    <div class="chips hide" id="chipsExplain">
+      <button class="chip ex" data-s="The Hunger Games" data-p="Who are Gloss and Cashmere?">🏹 Gloss and Cashmere</button>
+      <button class="chip ex" data-s="Avatar: The Last Airbender" data-p="Why was Zuko obsessed with finding the Avatar?">🔥 Zuko and the Avatar</button>
+      <button class="chip ex" data-s="Harry Potter" data-p="Why did Snape protect Harry?">🧪 Why Snape protected Harry</button>
+      <button class="chip ex" data-s="The Hunger Games" data-p="What was the 56th Hunger Games like?">🔮 The 56th Hunger Games</button>
+    </div>
+    <div class="chips" id="chipsWhatif">
       <button class="chip ex" data-s="The Hunger Games" data-p="What if Katniss didn't volunteer?">🏹 Hunger Games</button>
       <button class="chip ex" data-s="Harry Potter" data-p="">⚡ Harry Potter</button>
       <button class="chip ex" data-s="Romeo and Juliet" data-p="What if the letter reached Romeo in time?">🌹 Romeo and Juliet</button>
@@ -151,7 +161,7 @@
 
   <!-- STEP 2 -->
   <section class="step locked" id="s2">
-    <div class="shead"><div class="num">2</div><div><h2>Pick your timeline</h2><p>Scored by the critic agent for canon accuracy, plausibility, originality and hook. You have the final say.</p></div></div>
+    <div class="shead"><div class="num">2</div><div><h2 id="s2T">Pick your timeline</h2><p id="s2L">Scored by the critic agent for canon accuracy, plausibility, originality and hook. You have the final say.</p></div></div>
     <div class="cards" id="cards"><div class="status">Your three scenarios will appear here.</div></div>
     <div class="err" id="err2"></div>
   </section>
@@ -206,7 +216,7 @@
 <script>
 const $ = id => document.getElementById(id);
 const MOODS = ["tense","hopeful","dark","epic","bittersweet","mysterious"];
-const S = { story:"", scenario:null, script:null, token:"", dirty:false, render:null, calls:0, tokens:0 };
+const S = { mode:"whatif", story:"", scenario:null, script:null, token:"", dirty:false, render:null, calls:0, tokens:0 };
 
 function esc(s){ return String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
 async function api(url, body){
@@ -231,23 +241,43 @@ function logEv(html, bad=false){
 function addUsage(u){ if(!u) return; S.calls += u.llm_calls||0; S.tokens += (u.prompt_tokens||0)+(u.completion_tokens||0); $("tCalls").textContent=S.calls; $("tTok").textContent=S.tokens.toLocaleString(); }
 function step(n){
   document.querySelectorAll("#stepper div").forEach(d => { const k=+d.dataset.s; d.className = k===n ? "on" : (k<n ? "done" : ""); });
-  for (let i=2;i<=4;i++) $("s"+i).classList.toggle("locked", i>n);
+  // Once a script exists, editing and rendering both stay open.
+  const open = S.script ? Math.max(n, 4) : n;
+  for (let i=2;i<=4;i++) $("s"+i).classList.toggle("locked", i>open);
 }
 function busy(btn, on, label, light){ btn.disabled = on; btn.innerHTML = on ? `<span class="spin ${light?'light':''}"></span>${label}` : label; }
 function ticker(el, msgs){ let i=0; $(el).textContent = msgs[0]; const h = setInterval(()=>{ i=Math.min(i+1,msgs.length-1); $(el).textContent = msgs[i]; }, 3500); return ()=>{ clearInterval(h); $(el).textContent=""; }; }
 
 $("traceToggle").onclick = () => $("aside").scrollIntoView({behavior:"smooth"});
 fetch("/healthz").then(r=>r.json()).then(h=>{ $("ver").textContent = `v${h.version} · ${h.model} · images ${h.features?.images?.loaded?"on":"off"}`; }).catch(()=>{});
+const MODE_TEXT = {
+  whatif: { hero:'Turn any story into a <span>What-If Short</span>', lead:"Three writer agents imagine alternate timelines in parallel. A canon critic scores them. You pick one, edit the script, and get a narrated 9:16 video plus a Word script with a ready-to-post title, description and hashtags.",
+    label:"Your what-if (optional)", ph:"What if Katniss didn't volunteer?", go:"Generate 3 what-ifs", s2t:"Pick your timeline", s2l:"Scored by the critic agent for canon accuracy, plausibility, originality and hook. You have the final say.",
+    meters:["Canon","Plausible","Original","Hook"] },
+  explain: { hero:'Ask anything about a story, get an <span>Explainer Short</span>', lead:"Ask who, why or how about any book, film or show. Three agents write different angles in parallel (backstory, motive, impact), a fact-checker scores them against canon, and you pick, edit and render.",
+    label:"Your question (canon, or what was it like)", ph:"Why was Zuko obsessed with finding the Avatar?", go:"Generate 3 angles", s2t:"Pick your angle", s2l:"Fact-checked by the critic agent for accuracy, clarity, fresh angle and hook. You have the final say.",
+    meters:["Accuracy","Clarity","Fresh angle","Hook"] },
+};
+function setMode(m){
+  S.mode = m; const t = MODE_TEXT[m];
+  $("mWhatif").classList.toggle("on", m==="whatif"); $("mExplain").classList.toggle("on", m==="explain");
+  $("heroT").innerHTML = t.hero; $("heroL").textContent = t.lead; $("premiseL").textContent = t.label; $("premise").placeholder = t.ph;
+  $("go").textContent = t.go; $("s2T").textContent = t.s2t; $("s2L").textContent = t.s2l;
+  $("chipsWhatif").classList.toggle("hide", m!=="whatif"); $("chipsExplain").classList.toggle("hide", m!=="explain");
+  $("story").value = ""; $("premise").value = ""; $("err1").textContent = "";
+}
+$("mWhatif").onclick = () => setMode("whatif"); $("mExplain").onclick = () => setMode("explain");
 document.querySelectorAll(".ex").forEach(b => b.onclick = () => { $("story").value=b.dataset.s; $("premise").value=b.dataset.p; });
 
 /* ---------- step 1 -> 2 ---------- */
 $("go").onclick = async () => {
   $("err1").textContent = ""; S.story = $("story").value.trim();
   if (!S.story) { $("err1").textContent = "Name a story first."; return; }
+  if (S.mode==="explain" && !$("premise").value.trim()) { $("err1").textContent = "Type your question first."; return; }
   busy($("go"), true, "Agents working...");
-  const stop = ticker("st1", ["3 writer agents drafting in parallel...", "Critic checking each one against canon...", "Rewriting anything that broke canon...", "Almost there..."]);
+  const stop = ticker("st1", S.mode==="explain" ? ["3 agents writing backstory, motive and impact angles...", "Fact-checker checking each claim against canon...", "Fixing anything that got the facts wrong...", "Almost there..."] : ["3 writer agents drafting in parallel...", "Critic checking each one against canon...", "Rewriting anything that broke canon...", "Almost there..."]);
   try {
-    const {r, secs} = await api("/api/scenarios", {story:S.story, premise:$("premise").value.trim()});
+    const {r, secs} = await api("/api/scenarios", {story:S.story, premise:$("premise").value.trim(), mode:S.mode});
     const d = await r.json(); S.story = d.story;
     addUsage(d.usage);
     const tr = d.trace.map(t => t.step==="fan_out" ? `fan-out ${t.ok}/${t.generators} (${t.s}s)` : t.step==="revise" ? `revised ${t.revised.join(", ")||"none"} (${t.s}s)` : `${t.step} (${t.s}s)`).join(" → ");
@@ -255,7 +285,7 @@ $("go").onclick = async () => {
     $("cards").innerHTML = ""; d.scenarios.forEach(s => $("cards").appendChild(card(s, s.id===d.recommended_id)));
     step(2); $("s2").scrollIntoView({behavior:"smooth"});
   } catch(e){ showErr("err1", e); }
-  stop(); busy($("go"), false, "Generate 3 what-ifs");
+  stop(); busy($("go"), false, MODE_TEXT[S.mode].go);
 };
 
 function meter(n,v){ return `<div class="m"><span>${n}</span><div class="t"><i style="width:${(v||0)*10}%"></i></div><b>${v??"-"}</b></div>`; }
@@ -263,11 +293,11 @@ function card(s, rec){
   const c = s.critique || {}; const el = document.createElement("div");
   el.className = "card" + (rec?" rec":"");
   el.innerHTML = `
-    <div class="badges">${rec?'<span class="badge y">★ Critic pick</span>':""}<span class="badge p">${esc(s.lens)} lens</span><span class="badge">${esc(s.tone)}</span>${s.revised?'<span class="badge w">revised</span>':""}</div>
+    <div class="badges">${rec?'<span class="badge y">★ Critic pick</span>':""}<span class="badge p">${esc(s.lens)} lens</span><span class="badge">${esc(s.tone)}</span>${s.revised?'<span class="badge w">revised</span>':""}${s.mode==="explain"?(s.answer_type==="canon"?'<span class="badge g">canon</span>':`<span class="badge w">${s.answer_type==="mixed"?"canon + imagined":"imagined from canon"}</span>`):""}</div>
     <h3>${esc(s.title)}</h3>
     <div class="whatif">${esc(s.what_if)}</div>
     <div class="sum">${esc(s.summary)}</div>
-    <div class="meters">${meter("Canon",c.canon_fidelity)}${meter("Plausible",c.plausibility)}${meter("Original",c.originality)}${meter("Hook",c.hook)}</div>
+    <div class="meters">${(()=>{ const L = MODE_TEXT[s.mode==="explain"?"explain":"whatif"].meters; return meter(L[0],c.canon_fidelity)+meter(L[1],c.plausibility)+meter(L[2],c.originality)+meter(L[3],c.hook); })()}</div>
     <div class="overall"><b>${c.overall??"-"}</b><span class="status">${esc(c.verdict)}</span></div>
     ${s.first_draft?`<div class="note bad">Critic rejected the first draft (canon ${s.first_draft.canon_fidelity}/10): ${esc((s.first_draft.canon_issues||[]).join(" "))}</div>`:""}
     ${(c.canon_issues||[]).length?`<div class="note bad">${c.canon_issues.map(esc).join("<br>")}</div>`:""}
@@ -396,7 +426,7 @@ $("render").onclick = async () => {
   busy($("render"), true, "Rendering...");
   const stop = ticker("st4", imgs ? ["Recording narration and drawing scene images...", "Generating images (falls back to stock photos if needed)...", "Drawing caption frames...", "Encoding the MP4..."] : ["Recording narration...", "Drawing caption frames...", "Encoding the MP4..."]);
   try {
-    const {r, secs} = await api("/api/render", {story:S.story, script:S.script, script_token:S.token, use_images:imgs});
+    const {r, secs} = await api("/api/render", {story:S.story, script:S.script, script_token:S.token, use_images:imgs, mode:(S.scenario&&S.scenario.mode)||"whatif"});
     const d = await r.json(); S.render = d;
     const bin = atob(d.video_b64); const u8 = new Uint8Array(bin.length); for (let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
     const url = URL.createObjectURL(new Blob([u8], {type:"video/mp4"}));

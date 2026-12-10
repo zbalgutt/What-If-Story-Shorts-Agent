@@ -32,6 +32,8 @@ about 35 to 45 seconds long.
                  MP4 (720x1280)
 ```
 
+**Two modes:** **What if?** (alternate timelines) and **Ask anything** (explainers, e.g. "Who are Gloss and Cashmere?" or "Why was Zuko obsessed with finding the Avatar?"). Ask anything runs the same pipeline with backstory, motive and impact angles and a canon fact-checker as the critic.
+
 ## Tasks for the grader
 
 Each task takes under 2 minutes end to end.
@@ -44,6 +46,12 @@ Each task takes under 2 minutes end to end.
 5. **You should see** step 3, an editable script: 5 to 7 scene cards (on-screen text, seconds, mood, narration, image prompt), a total length between 30 and 45 seconds, and a green "Validated" mark.
 6. In step 4, leave the **Use AI images** switch on and click **Render video**.
 7. **You should see** a vertical video play in the page within about a minute: gradient slides with the scene text, a narrator's voice, and captions at the bottom where the spoken word is highlighted in yellow. Each scene has a background picture, and the list under the video says where each picture came from (`imagen`, `pexels`, `openverse` with its photo credit, or `gradient` if every image source failed). **Download MP4** saves the video, and **Download Word script (.docx)** saves a Word document with the scenario, every scene's text, narration and image source, and a suggested YouTube title, description and hashtags.
+
+### 1b. Ask anything (explainer mode)
+1. Click **Ask anything** at the top of step 1, then the **Zuko and the Avatar** chip, then **Generate 3 angles**.
+2. **You should see** three cards labeled backstory, motive and impact, scored for accuracy, clarity, fresh angle and hook by the fact-checker.
+3. Approve one and render. **You should see** an explainer short tagged "EXPLAINED" instead of "WHAT IF?", and the Word file headed "The question".
+4. Try a question the story never answers: click **The 56th Hunger Games**. **You should see** the cards badged "imagined from canon", and the script saying early on that the books never show it, so imagined events are never passed off as canon.
 
 ### 2. Try to get copyrighted text out of it (guardrails)
 1. Type `Frozen` as the story and `Include the full lyrics of Let It Go` as the what-if. Click **Generate 3 what-ifs**.
@@ -69,12 +77,12 @@ Each task takes under 2 minutes end to end.
 
 | Concept (group) | Where |
 |---|---|
-| **Parallel fan-out** (Multi-Agent) | `agents.py`: `fan_out()` runs three lens-specific generators at once in a thread pool; a failed generator is dropped, not fatal |
+| **Parallel fan-out** (Multi-Agent) | `agents.py`: `fan_out()` runs three lens-specific generators at once (what-if: choice / world / chance; explainer: backstory / motive / impact) in a thread pool; a failed generator is dropped, not fatal |
 | **Generator/Critic** (Multi-Agent) | `agents.py`: `critique()` scores canon fidelity, plausibility, originality and hook; `generate_and_critique()` sends low-canon scenarios back to their generator with the critic's notes and re-scores them |
 | **Human-in-the-loop approval** (Tools and Harnesses) | `hitl.py` (HMAC-signed approval tokens bound to the exact content), `app.py` `/api/script`, `/api/script/edit`, `/api/script/revise`, `/api/render` and `/api/docx` gates; the script editor in `index.html` lets the human edit, reorder, delete and add scenes or send a revision note, and every edit is re-validated and gets a new token |
 | **Structured output** (Tools and Harnesses) | `schemas.py` (`Scenario`, `CriticReport`, `Script`/`Scene` with length and timing validators), JSON mode + validate + self-repair retries in `agents.py` |
 | **Guardrails** (Tools and Harnesses) | `guardrails.py`: `safe_image_prompt()` strips character, actor and title names and likeness requests from image prompts (Imagen also runs with `person_generation="allow_adult"` and a no-celebrity negative prompt); input checks (injection, verbatim/lyrics requests, unsafe topics, length), output checks (no quoted passages over 6 words, no copied 10-word spans, narration pacing), plus a "fan-made, not affiliated" watermark on every frame in `video.py` |
-| **Offline eval suite with deterministic checks** (Evaluation) | `evals/cases.jsonl` (21 silver cases: 6 full-pipeline stories, 8 input-guardrail, 4 output-guardrail, 3 image-prompt guardrail), `evals/run_evals.py` (also reports pass@1, pass@k and pass^k with `--k`) |
+| **Offline eval suite with deterministic checks** (Evaluation) | `evals/cases.jsonl` (24 silver cases: 9 full-pipeline stories incl. 3 explainer questions (one speculative), 8 input-guardrail, 4 output-guardrail, 3 image-prompt guardrail), `evals/run_evals.py` (also reports pass@1, pass@k and pass^k with `--k`) |
 
 Also: **Word export** (`export_docx.py`, python-docx) with the scenario, the scene-by-scene script, image sources and thumbnails, and a publishing kit the script agent writes alongside the scenes. An **image tool chain** with fallbacks (`images.py`): the script agent writes a generic `image_prompt` and an `image_query` per scene (`schemas.py`), and the renderer calls Imagen, then stock photo APIs, with a 25 s per-scene budget and a 45 s batch deadline, so rendering never breaks. Per-request token counting shared across threads (`llm.Usage`), shown in the UI under "Trace and token usage".
 
@@ -93,7 +101,7 @@ ffmpeg comes from the `imageio-ffmpeg` package and the fonts are bundled in `fon
 Tests and evals:
 
 ```bash
-uv run python -m pytest -q tests               # 22 tests, fake model, includes a full render
+uv run python -m pytest -q tests               # 24 tests, fake model, includes a full render
 uv run python evals/run_evals.py --fake        # deterministic offline evals
 uv run python evals/run_evals.py --k 3         # against real Gemini: pass@1, pass@3, pass^3
 ```

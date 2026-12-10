@@ -112,7 +112,7 @@ def _photo_background(photo: Image.Image, mood: str) -> Image.Image:
     return Image.alpha_composite(img, black)
 
 
-def _scene_base(scene: dict, idx: int, n: int, story: str, photo=None, credit: str = "") -> Image.Image:
+def _scene_base(scene: dict, idx: int, n: int, story: str, photo=None, credit: str = "", tag: str = "WHAT IF?") -> Image.Image:
     img = _photo_background(photo, scene["mood"]) if photo is not None else _background(scene["mood"], idx * 7 + 3)
     d = ImageDraw.Draw(img)
     # Progress bar: one segment per scene.
@@ -121,7 +121,6 @@ def _scene_base(scene: dict, idx: int, n: int, story: str, photo=None, credit: s
         x0 = 30 + i * (seg + gap)
         d.rounded_rectangle((x0, 30, x0 + seg, 38), 4, fill=(255, 255, 255) if i <= idx else (150, 150, 160))
     # Tag + story name.
-    tag = "WHAT IF?"
     tw = d.textlength(tag, font=F_TAG)
     d.rounded_rectangle((30, 64, 30 + tw + 32, 112), 22, fill=HILITE)
     d.text((46, 72), tag, font=F_TAG, fill=(20, 20, 20))
@@ -184,10 +183,10 @@ def _caption_frame(base: Image.Image, words: list[str], chunk: list[int], active
     return img.convert("RGB")
 
 
-def _scene_frames(scene, idx, n, story, voice, workdir, pic=None):
+def _scene_frames(scene, idx, n, story, voice, workdir, pic=None, tag="WHAT IF?"):
     """Return [(jpg_path, seconds)] and the scene's total length."""
     pic = pic or {}
-    base = _scene_base(scene, idx, n, story, pic.get("image"), pic.get("credit", ""))
+    base = _scene_base(scene, idx, n, story, pic.get("image"), pic.get("credit", ""), tag)
     words, times = voice["words"], voice["times"]
     length = max(scene["duration_s"], voice["duration"] + AUDIO_LEAD + SCENE_TAIL)
     frames = []
@@ -237,7 +236,8 @@ def _thumb(path: str) -> str:
     return base64.b64encode(buf.getvalue()).decode()
 
 
-def render(script: dict, story: str, out_path: str | None = None, use_images: bool = False) -> dict:
+def render(script: dict, story: str, out_path: str | None = None, use_images: bool = False, mode: str = "whatif") -> dict:
+    tag = "EXPLAINED" if mode == "explain" else "WHAT IF?"
     t0 = time.time()
     workdir = tempfile.mkdtemp(prefix="short_")
     scenes = script["scenes"]
@@ -259,7 +259,7 @@ def render(script: dict, story: str, out_path: str | None = None, use_images: bo
 
     all_frames, audio, total, thumbs = [], bytearray(), 0.0, []
     for i, (sc, v) in enumerate(zip(scenes, voices)):
-        frames, length = _scene_frames(sc, i, n, story, v, workdir, pics[i])
+        frames, length = _scene_frames(sc, i, n, story, v, workdir, pics[i], tag)
         thumbs.append(_thumb(frames[min(1, len(frames) - 1)][0]))
         # Keep audio and video lengths identical per scene (frames are rounded to ms).
         length = sum(d for _, d in frames)

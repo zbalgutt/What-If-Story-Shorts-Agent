@@ -19,6 +19,8 @@ class Scenario(BaseModel):
     summary: str = Field(min_length=20, max_length=700)
     consequences: list[str] = Field(min_length=2, max_length=4)
     tone: Mood
+    # Explainer mode only: is the answer established canon, imagined from canon rules, or both?
+    answer_type: Literal["canon", "speculative", "mixed"] = "canon"
 
 
 class Critique(BaseModel):

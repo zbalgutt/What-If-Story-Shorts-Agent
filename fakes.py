@@ -55,6 +55,26 @@ def scenario(story: str, lens: str, revised: bool) -> dict:
     }
 
 
+def explain(story: str, system: str, user: str) -> dict:
+    q = user.split("The viewer's question: ", 1)[-1].strip()
+    lens = "backstory" if "BACKSTORY" in system else "motive" if "MOTIVE:" in system else "impact"
+    hook = q if q.endswith("?") and len(q) >= 10 else f"What is the real story behind {story}?"
+    spec = bool(re.search(r"\b(\d+(st|nd|rd|th)|what (was|is|were) .* like|imagine)\b", q, re.I))
+    return {
+        "answer_type": "speculative" if spec else "canon",
+        "title": f"{story}: the {lens} explained",
+        "what_if": hook[:200],
+        "divergence_point": f"Key facts from {story} that the answer rests on.",
+        "summary": {
+            "backstory": "Their origin is set up early: a childhood shaped by family, training and one public failure.",
+            "motive": "Shame and a hunger for a parent's approval push every reckless decision they make.",
+            "impact": "That choice reshapes alliances near the finale, and one small early scene quietly foreshadows it.",
+        }[lens],
+        "consequences": ["What the story shows directly", "Why it drives later events", "A detail fans often miss"],
+        "tone": "mysterious",
+    }
+
+
 def critic(user: str) -> dict:
     data = json.loads(user.split("Scenarios:\n", 1)[1])
     crits = []
@@ -108,12 +128,19 @@ def fake_completion(messages, **kwargs):
         return _resp("OK", messages)
     role = m.group(1)
     story = _story(messages)
-    if role == "SCENARIO":
+    if role in ("EXPLAIN", "EXPLAIN_REVISE"):
+        body = explain(story, system, messages[1]["content"])
+    elif role == "FACTCHECK":
+        body = critic(messages[1]["content"])
+    elif role == "SCENARIO":
         body = scenario(story, _lens(system), revised=False)
     elif role == "REVISE":
         body = scenario(story, _lens(system), revised=True)
     elif role == "CRITIC":
         body = critic(messages[1]["content"])
+    elif role == "SCRIPT" and '"answer_type": "speculative"' in messages[1]["content"]:
+        body = script(story, messages[1]["content"])
+        body["scenes"][1]["narration"] = "The books never show it, but based on how the Games work, here is how it likely went."
     elif role == "SCRIPT_REVISE":
         body = script_revise(story, messages[1]["content"])
     elif role == "SCRIPT":

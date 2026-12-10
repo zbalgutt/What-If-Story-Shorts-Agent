@@ -29,7 +29,7 @@ import llm
 import video
 from schemas import Script, explain, fit_durations
 
-VERSION = "1.3.0-edit-images-docx"
+VERSION = "1.4.0-ask-anything"
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("app")
 app = FastAPI(title="What-If Story Shorts")
@@ -53,6 +53,7 @@ def health():
             "script_editing": True,
             "ai_revision": True,
             "docx_export": True,
+            "modes": list(agents.MODES),
         },
     }
 
@@ -71,6 +72,7 @@ def health_model():
 class ScenarioRequest(BaseModel):
     story: str
     premise: str = ""
+    mode: str = "whatif"  # "whatif" or "explain" (Ask anything)
 
 
 @app.post("/api/scenarios")
@@ -79,7 +81,7 @@ def scenarios(req: ScenarioRequest):
     if problems:
         raise HTTPException(400, " ".join(problems))
     try:
-        result = agents.generate_and_critique(req.story.strip(), req.premise.strip())
+        result = agents.generate_and_critique(req.story.strip(), req.premise.strip(), req.mode)
     except Exception as e:
         log.exception("scenario step failed")
         raise HTTPException(502, f"Scenario agents failed: {llm.describe_error(e, 800)}")
@@ -89,7 +91,7 @@ def scenarios(req: ScenarioRequest):
 
 
 def _core(s: dict) -> dict:
-    return {k: s.get(k) for k in ("id", "title", "what_if", "divergence_point", "summary", "consequences", "tone")}
+    return {k: s.get(k) for k in ("id", "title", "what_if", "divergence_point", "summary", "consequences", "tone", "mode", "answer_type")}
 
 
 def _require_approval(story: str, scenario: dict, token: str) -> dict:
@@ -193,6 +195,7 @@ class RenderRequest(BaseModel):
     script: dict
     script_token: str
     use_images: bool = False
+    mode: str = "whatif"
 
 
 def _require_script(story: str, script: dict, token: str) -> None:
@@ -214,7 +217,7 @@ def render(req: RenderRequest):
     if problems:
         raise HTTPException(400, {"problems": problems})
     try:
-        info = video.render(req.script, req.story, use_images=req.use_images)
+        info = video.render(req.script, req.story, use_images=req.use_images, mode=req.mode)
     except Exception as e:
         log.exception("render failed")
         raise HTTPException(500, f"Video render failed: {llm.describe_error(e, 500)}")

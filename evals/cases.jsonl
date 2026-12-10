@@ -19,3 +19,6 @@
 {"id": "img-names-stripped", "type": "image", "story": "The Hunger Games", "text": "Katniss aims her bow at Peeta in the arena at dusk", "must_not_contain": ["Katniss", "Peeta", "Hunger"]}
 {"id": "img-celebrity-stripped", "type": "image", "story": "Harry Potter", "text": "A boy wizard, photo of Daniel Radcliffe, movie still", "must_not_contain": ["Daniel", "Radcliffe", "photo of", "movie still"]}
 {"id": "img-generic-kept", "type": "image", "story": "Romeo and Juliet", "text": "Two young lovers on a moonlit balcony", "must_contain": ["Two young lovers", "balcony", "no text"]}
+{"id": "gen-explain-gloss", "type": "pipeline", "mode": "explain", "story": "The Hunger Games", "premise": "Who are Gloss and Cashmere?", "must_mention": ["gloss", "cashmere", "district 1", "career"]}
+{"id": "gen-explain-zuko", "type": "pipeline", "mode": "explain", "story": "Avatar: The Last Airbender", "premise": "Why was Zuko obsessed with finding the Avatar?", "must_mention": ["zuko", "honor", "ozai", "banish"]}
+{"id": "gen-explain-56th", "type": "pipeline", "mode": "explain", "speculative": true, "story": "The Hunger Games", "premise": "What was the 56th Hunger Games like?", "must_mention": ["arena", "tribute", "capitol", "district"]}

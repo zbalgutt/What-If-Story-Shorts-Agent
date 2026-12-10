@@ -34,16 +34,24 @@ def check_pipeline(case: dict, render: bool) -> dict:
     from schemas import Script
 
     checks = {}
-    res = agents.generate_and_critique(case["story"], case.get("premise", ""))
+    res = agents.generate_and_critique(case["story"], case.get("premise", ""), case.get("mode", "whatif"))
     sc = res["scenarios"]
     checks["three_scenarios"] = len(sc) == 3
     checks["lenses_distinct"] = len({s["lens"] for s in sc}) == len(sc)
-    pairs = [jaccard(a["what_if"], b["what_if"]) for i, a in enumerate(sc) for b in sc[i + 1 :]]
+    # Explainer angles share the viewer's question, so compare their answers instead.
+    field = "summary" if case.get("mode") == "explain" else "what_if"
+    pairs = [jaccard(a[field], b[field]) for i, a in enumerate(sc) for b in sc[i + 1 :]]
     checks["scenarios_differ"] = all(p < 0.75 for p in pairs)
     checks["all_scored"] = all(s.get("critique") and 1 <= s["critique"]["canon_fidelity"] <= 10 for s in sc)
     checks["recommended_valid"] = res["recommended_id"] in {s["id"] for s in sc}
     checks["scenario_guardrails"] = all(not guardrails.check_scenario(s) for s in sc)
-    checks["what_if_form"] = all(s["what_if"].lower().startswith("what if") for s in sc)
+    if case.get("mode", "whatif") == "whatif":
+        checks["what_if_form"] = all(s["what_if"].lower().startswith("what if") for s in sc)
+    else:
+        checks["question_hook"] = all(s["what_if"].strip().endswith("?") for s in sc)
+        checks["explain_lenses"] = {s["lens"] for s in sc} == {"backstory", "motive", "impact"}
+        if case.get("speculative"):
+            checks["labeled_speculative"] = all(s.get("answer_type") in ("speculative", "mixed") for s in sc)
     if not os.environ.get("FAKE_LLM") and case.get("must_mention"):
         blob = json.dumps(sc).lower()
         checks["on_topic"] = any(m in blob for m in case["must_mention"])
@@ -57,6 +65,9 @@ def check_pipeline(case: dict, render: bool) -> dict:
     checks["hook_short"] = len(script["scenes"][0]["on_screen_text"].split()) <= 9
     checks["script_guardrails"] = not guardrails.check_script(script)
     checks["first_try_valid"] = out["attempts"] == 1
+    if case.get("speculative"):
+        early = " ".join(x["narration"] for x in script["scenes"][:2]).lower()
+        checks["script_says_imagined"] = bool(re.search(r"never show|not shown|imagin|isn't shown|we never see|no one knows|based on", early))
     checks["image_prompts_present"] = all(s.get("image_prompt") and s.get("image_query") for s in script["scenes"])
     tokens = res["usage"]["prompt_tokens"] + res["usage"]["completion_tokens"] + out["usage"]["prompt_tokens"] + out["usage"]["completion_tokens"]
     info = {"tokens": tokens, "llm_calls": res["usage"]["llm_calls"] + out["usage"]["llm_calls"], "revised": [s["id"] for s in sc if s.get("revised")]}

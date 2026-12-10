@@ -21,21 +21,26 @@ def build(story: str, scenario: dict, script: dict, images: list[dict] | None = 
 
     h = doc.add_heading(script.get("title") or "What-If Short", level=0)
     p = doc.add_paragraph()
-    r = p.add_run(f"A fan-made what-if for {story} · {len(script['scenes'])} scenes · "
+    kind = "explainer" if scenario.get("mode") == "explain" else "what-if"
+    r = p.add_run(f"A fan-made {kind} for {story} · {len(script['scenes'])} scenes · "
                   f"{sum(float(s['duration_s']) for s in script['scenes']):.0f}s · {date.today():%B %d, %Y}")
     r.italic = True
     r.font.color.rgb = RGBColor(0x66, 0x66, 0x66)
 
-    doc.add_heading("The scenario", level=1)
+    explain = scenario.get("mode") == "explain"
+    doc.add_heading("The question" if explain else "The scenario", level=1)
     q = doc.add_paragraph()
     rq = q.add_run(scenario.get("what_if", ""))
     rq.bold = True
     rq.font.size = Pt(14)
     rq.font.color.rgb = ACCENT
     if scenario.get("divergence_point"):
-        doc.add_paragraph().add_run("Divergence point: ").bold = True
+        doc.add_paragraph().add_run("Key canon facts: " if explain else "Divergence point: ").bold = True
         doc.paragraphs[-1].add_run(scenario["divergence_point"])
     if scenario.get("summary"):
+        if explain:
+            spec = scenario.get("answer_type") in ("speculative", "mixed")
+            doc.add_paragraph().add_run("Imagined answer (not shown in canon): " if spec else "Short answer: ").bold = True
         doc.add_paragraph(scenario["summary"])
     for c in scenario.get("consequences") or []:
         doc.add_paragraph(c, style="List Bullet")
