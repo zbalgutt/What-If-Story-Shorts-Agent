@@ -8,6 +8,8 @@ You name a story and ask a question. Three agents write different answers **in p
 
 **Live agent:** https://what-if-story-shorts-agent-git-707559739793.us-east1.run.app
 
+*Access: the service sits behind Google sign-in, so graders should sign in with a columbia.edu account.*
+
 It has two modes:
 - **What if?** Alternate timelines, e.g. "What if Katniss never volunteered?"
 - **Ask anything.** Explainers, e.g. "Why was Zuko obsessed with finding the Avatar?", or in-universe questions the story never answers, e.g. "What was the 56th Hunger Games like?". Answers that aren't in canon are labeled as imagined.
@@ -96,3 +98,5 @@ Each task takes about 2 to 3 minutes. Rendering a video takes about 30 to 90 sec
 - `fakes.py`: deterministic fake model for tests
 - `index.html`: UI
 - `evals/`, `tests/`
+- `DESIGN.md`: design doc (written by hand)
+- `submission.json`: deploy URL and author (zb2362)
