@@ -8,7 +8,6 @@ You name a story and ask a question. Three agents write different answers **in p
 
 **Live agent:** https://what-if-story-shorts-agent-git-707559739793.us-east1.run.app
 
-*Access: the service sits behind Google sign-in, so graders should sign in with a columbia.edu account.*
 
 It has two modes:
 - **What if?** Alternate timelines, e.g. "What if Katniss never volunteered?"
