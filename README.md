@@ -10,7 +10,7 @@ You name a story and ask a question. Three agents write different answers **in p
 
 
 It has two modes:
-- **What if?** Alternate timelines, e.g. "What if Katniss never volunteered?"
+- **What if?** Alternate timelines, e.g. "What if Katniss never volunteered in The Hunger Games?"
 - **Ask anything.** Explainers, e.g. "Why was Zuko obsessed with finding the Avatar?", or in-universe questions the story never answers, e.g. "What was the 56th Hunger Games like?". Answers that aren't in canon are labeled as imagined.
 
 ## How it works
